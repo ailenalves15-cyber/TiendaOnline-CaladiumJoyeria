@@ -1,4 +1,3 @@
-
 :root {
   --olive: #d58e7f;
   --olive-dark: #d58e7f;
@@ -461,7 +460,6 @@ a {
   margin: 0;
   white-space: nowrap;
 }
-
 
 /* BANNER INFERIOR */
 
@@ -1177,9 +1175,9 @@ footer button {
     font-size: 12px;
   }
 
-    .benefits {
+  .benefits {
     grid-template-columns: repeat(2, 1fr);
-  padding: 6px 4%;
+    padding: 6px 4%;
     gap: 0;
   }
 
@@ -1251,15 +1249,15 @@ footer button {
     padding: 10px 6px;
   }
 
-.essence-banner {
-  height: 55px;
-  min-height: 55px;
-  max-height: 55px;
-}
+  .essence-banner {
+    height: 55px;
+    min-height: 55px;
+    max-height: 55px;
+  }
 
-.essence-banner::before {
-  font-size: 19px;
-}
+  .essence-banner::before {
+    font-size: 19px;
+  }
 
   .products {
     padding: 35px 4%;
@@ -1331,6 +1329,7 @@ footer button {
 }
 
 /* NUESTRA ESENCIA - CELULAR */
+
 @media (max-width: 760px) {
   .story {
     padding: 38px 8%;
@@ -1339,17 +1338,17 @@ footer button {
   }
 
   .story-decoration {
-  width: 100%;
-  height: 140px;
-  margin: 25px auto 0;
-  padding: 0;
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  border: none;
-  border-radius: 0;
-  overflow: visible;
-}
+    width: 100%;
+    height: 140px;
+    margin: 25px auto 0;
+    padding: 0;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    border: none;
+    border-radius: 0;
+    overflow: visible;
+  }
 
   .story-decoration img {
     display: block;
@@ -1358,5 +1357,493 @@ footer button {
     max-width: 100px;
     max-height: 100px;
     object-fit: contain;
+  }
+}
+
+/* VISTA DE DETALLE DE PRODUCTO */
+
+.product-detail-modal {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  display: none;
+  place-items: center;
+  padding: 22px;
+  background: rgba(43, 36, 31, .62);
+  overflow-y: auto;
+}
+
+.product-detail-modal.show {
+  display: grid;
+}
+
+.product-detail-box {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1.05fr) minmax(0, .95fr);
+  width: min(880px, 100%);
+  max-height: min(760px, 92vh);
+  overflow: auto;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  box-shadow: 0 18px 60px rgba(0, 0, 0, .2);
+}
+
+.product-detail-close {
+  position: absolute;
+  z-index: 2;
+  top: 12px;
+  right: 15px;
+  width: 38px;
+  height: 38px;
+  border: 1px solid rgba(81, 72, 63, .15);
+  border-radius: 50%;
+  background: rgba(255, 250, 245, .92);
+  color: var(--ink);
+  font: 300 29px/1 Montserrat, sans-serif;
+  cursor: pointer;
+}
+
+.product-detail-image {
+  min-height: 440px;
+  background: #f4e7dd;
+}
+
+.product-detail-image img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  min-height: 440px;
+  object-fit: cover;
+}
+
+.product-detail-placeholder {
+  display: grid;
+  min-height: 440px;
+  place-items: center;
+  color: #c18e80;
+  font-size: 58px;
+}
+
+.product-detail-content {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  padding: 54px 42px 42px;
+}
+
+.product-detail-category {
+  color: #a77b70;
+  font: 10px Montserrat, sans-serif;
+  letter-spacing: 2px;
+  text-transform: uppercase;
+}
+
+.product-detail-content h2 {
+  margin: 12px 0 4px;
+  color: var(--ink);
+  font-size: clamp(30px, 4vw, 42px);
+  font-weight: 500;
+  line-height: 1.08;
+}
+
+.product-detail-price {
+  margin: 10px 0 22px;
+  color: var(--olive-dark);
+  font-size: 27px;
+}
+
+.product-detail-description {
+  margin: 0 0 22px;
+  color: #81766d;
+  font: 13px/1.9 Montserrat, sans-serif;
+  white-space: pre-line;
+}
+
+.product-detail-status {
+  margin-bottom: 25px;
+  color: #72836c;
+  font: 11px Montserrat, sans-serif;
+}
+
+.product-detail-status.unavailable {
+  color: #a66d65;
+}
+
+.product-detail-actions {
+  display: flex;
+  width: 100%;
+  flex-direction: column;
+  gap: 13px;
+}
+
+.detail-quantity {
+  display: inline-flex;
+  align-items: center;
+  align-self: flex-start;
+  gap: 18px;
+  padding: 5px 10px;
+  border: 1px solid var(--line);
+  border-radius: 30px;
+  font: 13px Montserrat, sans-serif;
+}
+
+.detail-quantity button {
+  width: 28px;
+  height: 28px;
+  border: 0;
+  border-radius: 50%;
+  background: #f3e5dc;
+  color: var(--ink);
+  cursor: pointer;
+  font-size: 18px;
+}
+
+.detail-add-button {
+  width: 100%;
+  padding: 13px 18px;
+  border: 0;
+  border-radius: 28px;
+  background: var(--olive);
+  color: white;
+  cursor: pointer;
+  font: 11px Montserrat, sans-serif;
+  letter-spacing: .5px;
+}
+
+.detail-add-button:hover {
+  filter: brightness(.96);
+}
+
+@media (max-width: 650px) {
+  .product-detail-modal {
+    padding: 12px;
+    align-items: start;
+  }
+
+  .product-detail-box {
+    grid-template-columns: 1fr;
+    width: min(470px, 100%);
+    max-height: 95vh;
+    margin: auto 0;
+  }
+
+  .product-detail-image,
+  .product-detail-image img,
+  .product-detail-placeholder {
+    min-height: 0;
+    height: min(48vh, 330px);
+  }
+
+  .product-detail-content {
+    padding: 25px 24px 26px;
+  }
+
+  .product-detail-content h2 {
+    font-size: 31px;
+  }
+
+  .product-detail-price {
+    margin: 8px 0 13px;
+  }
+
+  .product-detail-description {
+    margin-bottom: 15px;
+  }
+
+  .product-detail-status {
+    margin-bottom: 17px;
+  }
+}
+
+.product-view-button {
+  position: relative;
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  cursor: zoom-in;
+  overflow: hidden;
+}
+
+.product-view-button img {
+  transition: transform .35s ease;
+}
+
+.product-view-button:hover img {
+  transform: scale(1.035);
+}
+
+.product-view-label {
+  position: absolute;
+  right: 10px;
+  bottom: 10px;
+  padding: 7px 12px;
+  border: 1px solid rgba(255,255,255,.65);
+  border-radius: 22px;
+  background: rgba(255,250,245,.92);
+  color: #65574e;
+  font: 9px Montserrat, sans-serif;
+  letter-spacing: .4px;
+}
+
+/* CHECKOUT Y MEDIOS DE PAGO CALADIUM */
+
+.checkout-modal {
+  position: fixed;
+  inset: 0;
+  z-index: 45;
+  display: none;
+  place-items: center;
+  padding: 18px;
+  background: rgba(43, 36, 31, .66);
+  overflow-y: auto;
+}
+
+.checkout-modal.show {
+  display: grid;
+}
+
+.checkout-box {
+  position: relative;
+  width: min(620px, 100%);
+  max-height: 94vh;
+  overflow-y: auto;
+  padding: 34px clamp(20px, 5vw, 42px);
+  border: 1px solid var(--line);
+  border-radius: 17px;
+  background: var(--paper);
+  box-shadow: 0 18px 60px rgba(0,0,0,.22);
+}
+
+.checkout-close {
+  position: absolute;
+  top: 10px;
+  right: 14px;
+  width: 36px;
+  height: 36px;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  font: 300 29px/1 Montserrat, sans-serif;
+  cursor: pointer;
+}
+
+.checkout-eyebrow {
+  color: var(--coral);
+  font: 9px Montserrat, sans-serif;
+  letter-spacing: 2px;
+}
+
+.checkout-box h2 {
+  margin: 8px 0;
+  color: var(--ink);
+  font-size: 34px;
+  font-weight: 500;
+}
+
+.checkout-intro {
+  margin: 0 0 20px;
+  color: #81766d;
+  font: 12px/1.7 Montserrat, sans-serif;
+}
+
+.checkout-fields {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+
+.checkout-fields label {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  color: #65584f;
+  font: 10px Montserrat, sans-serif;
+}
+
+.checkout-fields input {
+  width: 100%;
+  min-height: 42px;
+  padding: 10px 12px;
+  border: 1px solid #dfcec2;
+  border-radius: 8px;
+  outline-color: var(--coral);
+  background: white;
+  color: var(--ink);
+  font: 12px Montserrat, sans-serif;
+}
+
+.checkout-payment {
+  margin: 22px 0 15px;
+}
+
+.checkout-payment h3,
+.transfer-instructions h3 {
+  margin: 0 0 10px;
+  color: var(--olive-dark);
+  font-size: 22px;
+  font-weight: 500;
+}
+
+.payment-option {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 9px 0;
+  padding: 13px 14px;
+  border: 1px solid #e7d6ca;
+  border-radius: 10px;
+  background: #fffdfb;
+  cursor: pointer;
+}
+
+.payment-option:has(input:checked) {
+  border-color: var(--coral);
+  background: #fbf0eb;
+}
+
+.payment-option input {
+  accent-color: var(--coral);
+}
+
+.payment-option span {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.payment-option strong {
+  color: #51483f;
+  font: 12px Montserrat, sans-serif;
+}
+
+.payment-option small {
+  color: #88796f;
+  font: 10px/1.5 Montserrat, sans-serif;
+}
+
+.checkout-summary {
+  margin-top: 17px;
+  padding: 14px 0;
+  border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+  color: #70645b;
+  font: 11px Montserrat, sans-serif;
+}
+
+.checkout-summary > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 15px;
+}
+
+.checkout-summary-total {
+  margin-top: 10px;
+  color: var(--ink);
+  font-size: 13px;
+}
+
+.checkout-summary strong {
+  color: var(--olive-dark);
+}
+
+.checkout-shipping-note {
+  margin: 14px 0;
+  padding: 11px 13px;
+  border-radius: 8px;
+  background: #f7ece5;
+  color: #806e62;
+  font: 10px/1.6 Montserrat, sans-serif;
+}
+
+.transfer-instructions {
+  margin: 15px 0;
+  padding: 16px;
+  border: 1px solid #e6d2c5;
+  border-radius: 10px;
+  background: #fffaf6;
+}
+
+.transfer-instructions[hidden] {
+  display: none !important;
+}
+
+.transfer-instructions p {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 8px 0;
+  font: 11px Montserrat, sans-serif;
+}
+
+.transfer-instructions p span {
+  color: #8a7b70;
+}
+
+.transfer-instructions p strong {
+  color: var(--ink);
+}
+
+.copy-alias-button {
+  margin: 5px 0 8px;
+  padding: 9px 16px;
+  border: 1px solid var(--coral);
+  border-radius: 22px;
+  background: transparent;
+  color: var(--coral);
+  cursor: pointer;
+  font: 10px Montserrat, sans-serif;
+}
+
+.transfer-instructions > small {
+  display: block;
+  color: #82766d;
+  font: 10px/1.6 Montserrat, sans-serif;
+}
+
+.checkout-submit {
+  width: 100%;
+  min-height: 46px;
+  border: 0;
+  border-radius: 26px;
+  background: var(--coral);
+  color: white;
+  cursor: pointer;
+  font: 11px Montserrat, sans-serif;
+  letter-spacing: .3px;
+}
+
+.checkout-submit:disabled {
+  opacity: .65;
+  cursor: wait;
+}
+
+.unique-piece-note {
+  color: #a16f63;
+  font: 10px Montserrat, sans-serif;
+}
+
+@media (max-width: 560px) {
+  .checkout-modal {
+    padding: 9px;
+    align-items: start;
+  }
+
+  .checkout-box {
+    margin: auto 0;
+    padding: 30px 18px 22px;
+    max-height: 96vh;
+  }
+
+  .checkout-box h2 {
+    font-size: 29px;
+  }
+
+  .checkout-fields {
+    grid-template-columns: 1fr;
+    gap: 10px;
   }
 }
