@@ -1847,3 +1847,157 @@ footer button {
     gap: 10px;
   }
 }
+
+/* ==========================================
+   GALERÍA DE FOTOGRAFÍAS DEL PRODUCTO
+========================================== */
+
+.product-detail-gallery {
+  min-width: 0;
+  min-height: 440px;
+  display: flex;
+  flex-direction: column;
+  background: #f4e7dd;
+}
+
+.product-detail-image {
+  min-height: 0;
+  height: 390px;
+  overflow: hidden;
+}
+
+.product-detail-image img {
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  object-fit: cover;
+}
+
+.product-detail-thumbnails {
+  display: flex;
+  gap: 9px;
+  padding: 12px;
+  overflow-x: auto;
+  background: #fffaf5;
+}
+
+.product-detail-thumbnail {
+  flex: 0 0 65px;
+  width: 65px;
+  height: 65px;
+  padding: 0;
+  border: 1px solid #e9d7c9;
+  border-radius: 7px;
+  overflow: hidden;
+  background: white;
+  cursor: pointer;
+  opacity: .7;
+}
+
+.product-detail-thumbnail.active {
+  border: 2px solid #d58e7f;
+  opacity: 1;
+}
+
+.product-detail-thumbnail img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+@media (max-width: 650px) {
+  .product-detail-gallery {
+    min-height: 0;
+  }
+
+  .product-detail-image {
+    height: min(48vh, 330px);
+  }
+
+  .product-detail-thumbnails {
+    padding: 9px;
+  }
+
+  .product-detail-thumbnail {
+    flex-basis: 58px;
+    width: 58px;
+    height: 58px;
+  }
+}
+
+/* ==========================================
+   COMPATIBILIDAD DE ESTADOS DE VENTANAS
+========================================== */
+
+.overlay.active {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.cart-drawer.active {
+  transform: translateX(0);
+}
+
+.modal.active {
+  display: grid;
+}
+
+.product-detail-modal.active,
+.checkout-modal.active {
+  display: grid;
+}
+
+/* ==========================================
+   LISTADOS DEL ADMINISTRADOR
+========================================== */
+
+.admin-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding: 13px 0;
+  border-top: 1px solid var(--line);
+}
+
+.admin-item > div:first-child {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.admin-item strong {
+  font-size: 17px;
+  font-weight: 500;
+}
+
+.admin-item small {
+  color: #82766d;
+  font: 10px Montserrat, sans-serif;
+}
+
+.admin-item-actions {
+  display: flex;
+  gap: 6px;
+}
+
+.admin-item-actions button {
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  padding: 7px 12px;
+  background: white;
+  color: #a16f63;
+  font: 10px Montserrat, sans-serif;
+}
+
+.admin-item-actions button:hover {
+  background: #f7e8df;
+}
+
+@media (max-width: 480px) {
+  .admin-item {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+}
