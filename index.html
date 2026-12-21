@@ -1,4 +1,4 @@
-   <!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="es">
 <head>
   <meta charset="UTF-8">
@@ -112,6 +112,7 @@
     <!-- BENEFICIOS -->
     <section class="benefits">
 
+      <!-- FLORES NATURALES -->
       <div class="benefit">
         <svg class="benefit-icon" viewBox="0 0 64 64">
           <g fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
@@ -127,6 +128,7 @@
         <p>Flores naturales<br>cuidadosamente preservadas</p>
       </div>
 
+      <!-- PIEZAS ÚNICAS -->
       <div class="benefit">
         <svg class="benefit-icon" viewBox="0 0 64 64">
           <g fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
@@ -143,6 +145,7 @@
         <p>Piezas únicas<br>hechas artesanalmente</p>
       </div>
 
+      <!-- ACERO QUIRÚRGICO -->
       <div class="benefit">
         <svg class="benefit-icon" viewBox="0 0 64 64">
           <g fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
@@ -153,6 +156,7 @@
         <p>Acero quirúrgico<br>durable y resistente</p>
       </div>
 
+      <!-- ENVÍOS -->
       <div class="benefit">
         <svg class="benefit-icon" viewBox="0 0 64 64">
           <g fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
@@ -240,8 +244,8 @@
       </div>
 
     </section>
-       
-   <!-- PREGUNTAS FRECUENTES -->
+
+    <!-- PREGUNTAS FRECUENTES -->
     <section class="faq" id="preguntas">
 
       <div class="section-title">
@@ -257,17 +261,22 @@
 
       <details>
         <summary>¿De qué material están hechas las piezas?</summary>
-        <p>Nuestras joyas están elaboradas con acero quirúrgico, un material elegido por su durabilidad y resistencia.</p>
+        <p>Nuestras joyas están elaboradas con acero quirúrgico, flores naturales preservadas y, en algunas piezas, piedras naturales.</p>
+      </details>
+
+      <details>
+        <summary>¿Cómo puedo realizar una compra?</summary>
+        <p>Elegí tus piezas favoritas, agregalas al carrito y completá tus datos para continuar con el medio de pago que prefieras.</p>
+      </details>
+
+      <details>
+        <summary>¿Qué medios de pago aceptan?</summary>
+        <p>Podés abonar mediante Mercado Pago, con tarjeta de crédito y otros medios disponibles, o por transferencia bancaria.</p>
       </details>
 
       <details>
         <summary>¿Realizan envíos?</summary>
-        <p>¡Sí! Enviamos a todo el país 🇦🇷. Coordinamos por WhatsApp los detalles del envío para que tu joya llegue a vos.</p>
-      </details>
-
-      <details>
-        <summary>¿Cómo puedo comprar?</summary>
-        <p>Elegí tus piezas favoritas, agregalas al carrito y seleccioná transferencia bancaria o Mercado Pago. El envío se coordina y abona por separado por WhatsApp.</p>
+        <p>¡Sí! Realizamos envíos a todo el país. El costo y la modalidad de envío se coordinan por WhatsApp y se abonan por separado.</p>
       </details>
 
       <details>
@@ -333,7 +342,6 @@
     </div>
   </aside>
 
-
   <!-- CHECKOUT -->
   <div class="checkout-modal" id="checkoutModal" aria-hidden="true">
     <section class="checkout-box" role="dialog" aria-modal="true" aria-labelledby="checkoutTitle">
@@ -381,7 +389,12 @@
   <div class="product-detail-modal" id="productDetailModal" aria-hidden="true">
     <section class="product-detail-box" role="dialog" aria-modal="true" aria-labelledby="detailProductName">
       <button class="product-detail-close" id="closeProductDetail" type="button" aria-label="Cerrar">×</button>
-      <div class="product-detail-image" id="detailProductImage"></div>
+
+      <div class="product-detail-gallery">
+        <div class="product-detail-image" id="detailProductImage"></div>
+        <div class="product-detail-thumbnails" id="detailProductThumbnails" aria-label="Otras fotos del producto"></div>
+      </div>
+
       <div class="product-detail-content">
         <span class="product-detail-category" id="detailProductCategory"></span>
         <h2 id="detailProductName"></h2>
@@ -403,31 +416,31 @@
 
       <button class="close-modal" id="closeAdmin" type="button" aria-label="Cerrar">×</button>
 
-     <div id="adminLogin">
+      <div id="adminLogin">
 
-  <small>ACCESO PRIVADO</small>
+        <small>ACCESO PRIVADO</small>
 
-  <h2>Administración</h2>
+        <h2>Administración</h2>
 
-  <input
-    id="adminEmail"
-    type="email"
-    placeholder="Correo electrónico"
-    autocomplete="username"
-  >
+        <input
+          id="adminEmail"
+          type="email"
+          placeholder="Correo electrónico"
+          autocomplete="username"
+        >
 
-  <input
-    id="adminPassword"
-    type="password"
-    placeholder="Contraseña"
-    autocomplete="current-password"
-  >
+        <input
+          id="adminPassword"
+          type="password"
+          placeholder="Contraseña"
+          autocomplete="current-password"
+        >
 
-  <button id="loginButton" type="button">Ingresar</button>
+        <button id="loginButton" type="button">Ingresar</button>
 
-  <p id="loginMessage"></p>
+        <p id="loginMessage"></p>
 
-</div>
+      </div>
 
       <div id="adminPanel" hidden>
 
@@ -455,14 +468,14 @@
             </label>
 
             <label>
-  Fotografía de la flor
-  <input
-    id="flowerImage"
-    type="file"
-    accept="image/jpeg,image/png,image/webp"
-  >
-  <small id="flowerImageName">Ninguna fotografía seleccionada</small>
-</label>
+              Fotografía de la flor
+              <input
+                id="flowerImage"
+                type="file"
+                accept="image/jpeg,image/png,image/webp"
+              >
+              <small id="flowerImageName">Ninguna fotografía seleccionada</small>
+            </label>
 
             <label>
               Descripción
@@ -519,14 +532,15 @@
             </label>
 
             <label>
-  Fotografía del producto
-  <input
-    id="productImage"
-    type="file"
-    accept="image/jpeg,image/png,image/webp"
-  >
-  <small id="productImageName">Ninguna fotografía seleccionada</small>
-</label>
+              Fotografías del producto
+              <input
+                id="productImages"
+                type="file"
+                accept="image/jpeg,image/png,image/webp"
+                multiple
+              >
+              <small id="productImageName">Podés seleccionar varias fotos. Las nuevas se suman a las existentes.</small>
+            </label>
 
             <label>
               Descripción
@@ -559,7 +573,7 @@
 
   <div id="toast" role="status" aria-live="polite"></div>
 
-  <script type="module" src="app.js?v=12"></script>
+  <script type="module" src="app.js?v=13"></script>
 
 </body>
 </html>
