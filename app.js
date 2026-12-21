@@ -1,4 +1,3 @@
-
 import { initializeApp } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-app.js";
 import {
   getAuth,
@@ -33,6 +32,8 @@ const db = getFirestore(app);
 
 const ADMIN_UID = "ULkrc4fyDSbATCPrOnfWW8kvM1n2";
 const WHATSAPP_NUMBER = "5492284320153";
+const CHECKOUT_WORKER_URL = "https://caladiu-pagos.ailenalves15.workers.dev";
+const TRANSFER_ALIAS = "caladium.joyeria";
 
 /* CONFIGURACIÓN CLOUDINARY */
 
@@ -103,6 +104,8 @@ function loadData(key, fallback) {
 let products = [];
 let flowers = [];
 let cart = loadData("caladium_cart", []);
+// CALADIUM vende piezas únicas: nunca se admite más de una unidad por producto.
+cart = [...new Map((Array.isArray(cart) ? cart : []).map(item => [String(item.id), { id: String(item.id), quantity: 1 }])).values()];
 let activeFilter = "Todos";
 let currentUser = null;
 
@@ -338,13 +341,15 @@ function renderProducts() {
   $("productGrid").innerHTML = visible.length
     ? visible.map(product => `
       <article class="product-card">
-        <div class="product-image">
+        <button class="product-image product-view-button" type="button"
+          data-view-product="${safe(product.id)}" aria-label="Ver detalles de ${safe(product.name)}">
           ${
             product.image
               ? `<img src="${safe(product.image)}" alt="${safe(product.name)}" loading="lazy">`
-              : `<div class="flower-image-placeholder">✿</div>`
+              : `<span class="flower-image-placeholder">✿</span>`
           }
-        </div>
+          <span class="product-view-label">Ver producto</span>
+        </button>
 
         <div class="product-info">
           <h3>${safe(product.name)}</h3>
@@ -355,7 +360,7 @@ function renderProducts() {
 
             ${
               product.available
-                ? `<button class="add-button" data-add="${safe(product.id)}">
+                ? `<button class="add-button" data-add="${safe(product.id)}" type="button">
                     Agregar al carrito +
                    </button>`
                 : `<span class="unavailable">No disponible</span>`
@@ -401,66 +406,40 @@ document.querySelectorAll("[data-filter]").forEach(button => {
 
 function addToCart(id) {
   const product = products.find(item => item.id === id);
-
   if (!product || !product.available) return;
 
   const existing = cart.find(item => item.id === id);
-
   if (existing) {
-    existing.quantity++;
-  } else {
-    cart.push({ id, quantity: 1 });
+    notify("Esta pieza es única y ya está en tu carrito.");
+    return;
   }
 
+  cart.push({ id, quantity: 1 });
   renderCart();
-  notify("Producto agregado al carrito");
+  notify("Pieza agregada al carrito ♡");
 }
 
 function renderCart() {
-  cart = cart.filter(item => item.quantity > 0);
+  cart = cart
+    .filter(item => products.some(product => product.id === item.id))
+    .map(item => ({ id: item.id, quantity: 1 }));
 
-  const count = cart.reduce(
-    (total, item) => total + item.quantity,
-    0
-  );
+  $("cartCount").textContent = cart.length;
 
-  $("cartCount").textContent = count;
-
-  const validCart = cart.filter(item =>
-    products.some(product => product.id === item.id)
-  );
-
+  const validCart = cart;
   $("cartItems").innerHTML = validCart.length
     ? validCart.map(item => {
         const product = products.find(p => p.id === item.id);
-
         return `
           <div class="cart-row">
-            ${
-              product.image
-                ? `<img src="${safe(product.image)}" alt="">`
-                : ""
-            }
-
+            ${product.image ? `<img src="${safe(product.image)}" alt="${safe(product.name)}">` : ""}
             <div>
               <h4>${safe(product.name)}</h4>
-              <small>${money(product.price)} c/u</small>
-
-              <div class="quantity-controls">
-                <button data-change="${safe(product.id)}"
-                  data-value="-1" aria-label="Restar">−</button>
-
-                <span>${item.quantity}</span>
-
-                <button data-change="${safe(product.id)}"
-                  data-value="1" aria-label="Sumar">+</button>
-              </div>
+              <small>1 pieza · ${money(product.price)}</small>
             </div>
-
             <div>
-              <strong>${money(product.price * item.quantity)}</strong>
-              <button class="remove-item"
-                data-remove="${safe(product.id)}">Quitar</button>
+              <strong>${money(product.price)}</strong>
+              <button class="remove-item" data-remove="${safe(product.id)}" type="button">Quitar</button>
             </div>
           </div>
         `;
@@ -469,7 +448,7 @@ function renderCart() {
 
   const total = validCart.reduce((sum, item) => {
     const product = products.find(p => p.id === item.id);
-    return sum + product.price * item.quantity;
+    return sum + product.price;
   }, 0);
 
   $("cartTotal").textContent = money(total);
@@ -481,28 +460,70 @@ $("productGrid").addEventListener("click", event => {
   if (button) addToCart(button.dataset.add);
 });
 
+/* VISTA DE DETALLE DE PRODUCTO */
+
+let detailProductId = null;
+
+function closeProductDetail() {
+  const modal = $("productDetailModal");
+  modal.classList.remove("show");
+  modal.setAttribute("aria-hidden", "true");
+  document.body.classList.remove("detail-modal-open");
+  detailProductId = null;
+}
+
+function openProductDetail(id) {
+  const product = products.find(item => item.id === id);
+  if (!product) return;
+
+  detailProductId = id;
+
+  $("detailProductImage").innerHTML = product.image
+    ? `<img src="${safe(product.image)}" alt="${safe(product.name)}">`
+    : `<div class="product-detail-placeholder">✿</div>`;
+  $("detailProductCategory").textContent = product.category || "CALADIUM";
+  $("detailProductName").textContent = product.name || "Pieza botánica";
+  $("detailProductPrice").textContent = money(product.price);
+  $("detailProductDescription").textContent = product.description || "Una pieza especial de CALADIUM.";
+  $("detailProductStatus").textContent = product.available ? "Disponible" : "No disponible";
+  $("detailProductStatus").classList.toggle("unavailable", !product.available);
+  $("detailProductActions").hidden = !product.available;
+
+  const modal = $("productDetailModal");
+  modal.classList.add("show");
+  modal.setAttribute("aria-hidden", "false");
+  document.body.classList.add("detail-modal-open");
+  $("closeProductDetail").focus();
+}
+
+$("productGrid").addEventListener("click", event => {
+  const viewButton = event.target.closest("[data-view-product]");
+  if (viewButton) openProductDetail(viewButton.dataset.viewProduct);
+});
+
+$("closeProductDetail").addEventListener("click", closeProductDetail);
+
+$("productDetailModal").addEventListener("click", event => {
+  if (event.target === $("productDetailModal")) closeProductDetail();
+});
+
+$("detailAddToCart").addEventListener("click", () => {
+  if (!detailProductId) return;
+  addToCart(detailProductId);
+  closeProductDetail();
+});
+
+document.addEventListener("keydown", event => {
+  if (event.key === "Escape" && $("productDetailModal").classList.contains("show")) {
+    closeProductDetail();
+  }
+});
+
 $("cartItems").addEventListener("click", event => {
-  const change = event.target.closest("[data-change]");
   const remove = event.target.closest("[data-remove]");
-
-  if (change) {
-    const item = cart.find(i => i.id === change.dataset.change);
-
-    if (item) {
-      item.quantity += Number(change.dataset.value);
-
-      if (item.quantity <= 0) {
-        cart = cart.filter(i => i.id !== item.id);
-      }
-    }
-
-    renderCart();
-  }
-
-  if (remove) {
-    cart = cart.filter(item => item.id !== remove.dataset.remove);
-    renderCart();
-  }
+  if (!remove) return;
+  cart = cart.filter(item => item.id !== remove.dataset.remove);
+  renderCart();
 });
 
 /* ABRIR Y CERRAR CARRITO */
@@ -530,33 +551,159 @@ function sendWhatsApp(message) {
   window.open(url, "_blank", "noopener,noreferrer");
 }
 
-$("checkout").addEventListener("click", () => {
+function getCartSummary() {
+  const items = cart.map(item => products.find(product => product.id === item.id)).filter(Boolean);
+  const lines = items.map(product => `• ${product.name} — ${money(product.price)}`);
+  const total = items.reduce((sum, product) => sum + Number(product.price || 0), 0);
+  return { items, lines, total };
+}
+
+/* CHECKOUT Y MEDIOS DE PAGO */
+
+function openCheckout() {
   if (!cart.length) {
     notify("Tu carrito está vacío");
     return;
   }
 
-  const lines = cart.map(item => {
-    const product = products.find(p => p.id === item.id);
+  const { total } = getCartSummary();
 
-    return product
-      ? `• ${product.name} x ${item.quantity} — ${money(product.price * item.quantity)}`
-      : "";
-  }).filter(Boolean);
+  $("checkoutSubtotal").textContent = money(total);
+  $("checkoutGrandTotal").textContent = money(total);
+  $("transferInstructions").hidden = true;
+  $("confirmCheckout").textContent = "Continuar con Mercado Pago";
+  $("checkoutModal").classList.add("show");
+  $("checkoutModal").setAttribute("aria-hidden", "false");
 
-  const total = cart.reduce((sum, item) => {
-    const product = products.find(p => p.id === item.id);
-    return sum + (product ? product.price * item.quantity : 0);
-  }, 0);
+  closeCart();
+}
 
-  const message =
-    `¡Hola, Caladium! Quiero realizar este pedido:\n\n` +
-    lines.join("\n") +
-    `\n\nTotal: ${money(total)}` +
-    `\n\n¿Me indican cómo seguimos con el pago y el envío?`;
+function closeCheckout() {
+  $("checkoutModal").classList.remove("show");
+  $("checkoutModal").setAttribute("aria-hidden", "true");
+}
 
-  sendWhatsApp(message);
+$("checkout").addEventListener("click", openCheckout);
+$("closeCheckout").addEventListener("click", closeCheckout);
+
+$("checkoutModal").addEventListener("click", event => {
+  if (event.target === $("checkoutModal")) closeCheckout();
 });
+
+document.querySelectorAll('input[name="checkoutPayment"]').forEach(input => {
+  input.addEventListener("change", () => {
+    const isTransfer =
+      document.querySelector('input[name="checkoutPayment"]:checked')?.value === "transferencia";
+
+    $("transferInstructions").hidden = !isTransfer;
+    $("confirmCheckout").textContent = isTransfer
+      ? "Avisar por WhatsApp"
+      : "Continuar con Mercado Pago";
+  });
+});
+
+/* COPIAR ALIAS */
+
+$("copyTransferAlias").addEventListener("click", async () => {
+  try {
+    await navigator.clipboard.writeText(TRANSFER_ALIAS);
+    notify("Alias copiado ♡");
+  } catch {
+    const field = document.createElement("textarea");
+    field.value = TRANSFER_ALIAS;
+    document.body.appendChild(field);
+    field.select();
+    document.execCommand("copy");
+    field.remove();
+    notify("Alias copiado ♡");
+  }
+});
+
+/* CONFIRMAR COMPRA */
+
+$("checkoutForm").addEventListener("submit", async event => {
+  event.preventDefault();
+
+  if (!cart.length) {
+    notify("Tu carrito está vacío");
+    closeCheckout();
+    return;
+  }
+
+  const customer = {
+    name: $("buyerName").value.trim(),
+    email: $("buyerEmail").value.trim(),
+    phone: $("buyerPhone").value.trim(),
+    locality: $("buyerLocality").value.trim(),
+    province: $("buyerProvince").value.trim()
+  };
+
+  const payment = document.querySelector('input[name="checkoutPayment"]:checked')?.value;
+  const { items, lines, total } = getCartSummary();
+  const button = $("confirmCheckout");
+
+  if (payment === "transferencia") {
+    const message =
+      `¡Hola, CALADIUM! 🌸 Quiero confirmar este pedido mediante transferencia:\n\n` +
+      lines.join("\n") +
+      `\n\nTotal de las joyas: ${money(total)}` +
+      `\nAlias: ${TRANSFER_ALIAS}` +
+      `\nTitular: Ailen Florencia Alves` +
+      `\n\nMis datos:\n${customer.name}\n${customer.phone}\n${customer.locality}, ${customer.province}` +
+      `\n\nTe envío el comprobante por este medio. Coordinamos el envío aparte.`;
+
+    sendWhatsApp(message);
+    return;
+  }
+
+  button.disabled = true;
+  button.textContent = "Conectando con Mercado Pago...";
+
+  try {
+    const response = await fetch(`${CHECKOUT_WORKER_URL}/create-order`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        customer,
+        items: items.map(product => ({
+          id: product.id,
+          quantity: 1
+        }))
+      })
+    });
+
+    const result = await response.json().catch(() => ({}));
+
+    if (!response.ok || !result.checkoutUrl) {
+      throw new Error(
+        result.error ||
+        "No se pudo iniciar el pago. Intentá nuevamente o escribinos por WhatsApp."
+      );
+    }
+
+    window.location.href = result.checkoutUrl;
+
+  } catch (error) {
+    console.error("Error iniciando el pago:", error);
+    notify(error.message || "No se pudo iniciar el pago.");
+    button.disabled = false;
+    button.textContent = "Continuar con Mercado Pago";
+  }
+});
+
+// El regreso desde Mercado Pago no confirma por sí solo el pago.
+// La confirmación real llega por el webhook.
+const paymentReturn = new URLSearchParams(window.location.search).get("pago");
+
+if (paymentReturn === "success") {
+  notify("Volviste de Mercado Pago. Estamos verificando el pago.");
+} else if (paymentReturn === "pending") {
+  notify("Tu pago está pendiente de acreditación.");
+} else if (paymentReturn === "failure") {
+  notify("El pago no se completó. Podés volver a intentarlo.");
+}
+
+/* CONTACTO POR WHATSAPP */
 
 $("whatsappHeader").addEventListener("click", event => {
   event.preventDefault();
@@ -641,7 +788,7 @@ async function loginAdmin() {
     return;
   }
 
-  $("loginButton").disabled = true;
+    $("loginButton").disabled = true;
   $("loginButton").textContent = "Ingresando...";
 
   try {
@@ -1032,4 +1179,3 @@ $("searchButton").addEventListener("click", () => {
 $("year").textContent = new Date().getFullYear();
 
 startCatalogListeners();
-renderCart();
