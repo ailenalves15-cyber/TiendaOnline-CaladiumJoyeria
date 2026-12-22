@@ -348,7 +348,6 @@ function renderProducts() {
               ? `<img src="${safe(product.image)}" alt="${safe(product.name)}" loading="lazy">`
               : `<span class="flower-image-placeholder">✿</span>`
           }
-          <span class="product-view-label">Ver producto</span>
         </button>
 
         <div class="product-info">
@@ -358,13 +357,9 @@ function renderProducts() {
           <div class="product-bottom">
             <span class="price">${money(product.price)}</span>
 
-            ${
-              product.available
-                ? `<button class="add-button" data-add="${safe(product.id)}" type="button">
-                    Agregar al carrito +
-                   </button>`
-                : `<span class="unavailable">No disponible</span>`
-            }
+            <button class="add-button" data-view-product="${safe(product.id)}" type="button">
+              Ver producto
+            </button>
           </div>
         </div>
       </article>
@@ -473,13 +468,31 @@ function getProductImages(product) {
 
 function renderDetailGallery() {
   const imageUrl = detailProductImages[detailProductImageIndex];
+  const productName = products.find(item => item.id === detailProductId)?.name || "Joya CALADIUM";
+  const hasMultiple = detailProductImages.length > 1;
+
   $("detailProductImage").innerHTML = imageUrl
-    ? `<img src="${safe(imageUrl)}" alt="${safe(products.find(item => item.id === detailProductId)?.name || "Joya CALADIUM")}">`
+    ? `<img src="${safe(imageUrl)}" alt="${safe(productName)}">`
     : `<div class="product-detail-placeholder">✿</div>`;
 
-  $("detailProductThumbnails").innerHTML = detailProductImages.length > 1
+  // Mostrar/ocultar flechas y contador del carrusel
+  const prevBtn = $("detailPrevImage");
+  const nextBtn = $("detailNextImage");
+  const counter = $("detailImageCounter");
+
+  if (prevBtn && nextBtn) {
+    prevBtn.hidden = !hasMultiple;
+    nextBtn.hidden = !hasMultiple;
+  }
+
+  if (counter) {
+    counter.hidden = !hasMultiple;
+    counter.textContent = `${detailProductImageIndex + 1} / ${detailProductImages.length}`;
+  }
+
+  $("detailProductThumbnails").innerHTML = hasMultiple
     ? detailProductImages.map((url, index) => `
-        <button class="detail-thumbnail ${index === detailProductImageIndex ? "selected" : ""}"
+        <button class="product-detail-thumbnail ${index === detailProductImageIndex ? "active" : ""}"
           type="button" data-detail-image="${index}" aria-label="Ver foto ${index + 1}">
           <img src="${safe(url)}" alt="Miniatura ${index + 1}" loading="lazy">
         </button>
@@ -531,6 +544,20 @@ $("detailProductThumbnails").addEventListener("click", event => {
   const thumbnail = event.target.closest("[data-detail-image]");
   if (!thumbnail) return;
   detailProductImageIndex = Number(thumbnail.dataset.detailImage);
+  renderDetailGallery();
+});
+
+$("detailPrevImage").addEventListener("click", () => {
+  if (detailProductImages.length < 2) return;
+  detailProductImageIndex =
+    (detailProductImageIndex - 1 + detailProductImages.length) % detailProductImages.length;
+  renderDetailGallery();
+});
+
+$("detailNextImage").addEventListener("click", () => {
+  if (detailProductImages.length < 2) return;
+  detailProductImageIndex =
+    (detailProductImageIndex + 1) % detailProductImages.length;
   renderDetailGallery();
 });
 
