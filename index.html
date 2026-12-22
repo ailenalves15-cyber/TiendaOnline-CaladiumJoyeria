@@ -4,6 +4,11 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="theme-color" content="#fbf3eb">
+  <link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="assets/logo-caladium.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="CALADIUM">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
   <title>Caladium | Joyería Botánica</title>
 
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -581,6 +586,15 @@
 
   <script type="module" src="app.js?v=18"></script>
   <script src="zoom.js?v=1"></script>
+  <script>
+  if ("serviceWorker" in navigator) {
+    window.addEventListener("load", () => {
+      navigator.serviceWorker.register("./service-worker.js")
+        .then(() => console.log("CALADIUM está lista para instalarse"))
+        .catch(error => console.error("Error al registrar la aplicación:", error));
+    });
+  }
+</script>
 
 </body>
 </html>
