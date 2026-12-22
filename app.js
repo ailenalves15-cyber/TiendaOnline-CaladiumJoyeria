@@ -152,7 +152,6 @@ function notify(message) {
   }, 2500);
 }
 
-// Alias de compatibilidad: el checkout y la administración usan estos nombres.
 function showToast(message) { notify(message); }
 function formatPrice(value) { return money(value); }
 function escapeHTML(value) { return safe(value); }
@@ -195,7 +194,6 @@ function startCatalogListeners() {
       renderAdminProducts();
     }
 
-    // Actualizar la ficha si el producto cambia en Firestore.
     if (detailProductId) {
       const updatedProduct = products.find(
         product => product.id === detailProductId
@@ -339,7 +337,6 @@ function renderFlowers() {
 
   grid.innerHTML = orderedFlowers.map(flower => `
     <article class="flower-card">
-
       <div class="flower-image">
         ${
           flower.image
@@ -349,9 +346,7 @@ function renderFlowers() {
       </div>
 
       <div class="flower-info">
-
         <h3>${safe(flower.name)}</h3>
-
         <p class="flower-size">
           Tamaño aproximado: ${safe(flower.size)}
         </p>
@@ -374,7 +369,6 @@ function renderFlowers() {
               </button>`
             : ""
         }
-
       </div>
     </article>
   `).join("");
@@ -413,38 +407,28 @@ function renderProducts() {
 
         return `
           <article class="product-card">
-
             <button class="product-image product-view-button"
               type="button"
               data-view-product="${safe(product.id)}"
               aria-label="Ver detalles de ${safe(product.name)}">
-
               ${
                 firstImage
                   ? `<img src="${safe(firstImage)}" alt="${safe(product.name)}" loading="lazy">`
                   : `<span class="flower-image-placeholder">✿</span>`
               }
-
               <span class="product-view-label">Ver producto</span>
-
             </button>
 
             <div class="product-info">
-
               <h3>${safe(product.name)}</h3>
-
               <p>${safe(product.description)}</p>
-
               <div class="product-bottom">
-
                 <span class="price">${money(product.price)}</span>
-
                 ${
                   product.available
                     ? `<span class="product-availability">Disponible</span>`
                     : `<span class="unavailable">No disponible</span>`
                 }
-
               </div>
             </div>
           </article>
@@ -488,21 +472,29 @@ document.querySelectorAll("[data-filter]").forEach(button => {
 function renderDetailGallery() {
   const mainImage = $("detailProductImage");
   const thumbnails = $("detailProductThumbnails");
+  const previous = $("detailGalleryPrev");
+  const next = $("detailGalleryNext");
+  const counter = $("detailGalleryCounter");
 
   if (!mainImage || !thumbnails) return;
 
+  const total = detailProductImages.length;
+  if (total && detailProductImageIndex >= total) detailProductImageIndex = 0;
   const currentImage = detailProductImages[detailProductImageIndex];
 
   mainImage.innerHTML = currentImage
-    ? `<img src="${safe(currentImage)}" alt="Fotografía ${detailProductImageIndex + 1} del producto">`
+    ? `<img src="${safe(currentImage)}" alt="Fotografía ${detailProductImageIndex + 1} del producto" draggable="false">`
     : `<div class="product-detail-placeholder">✿</div>`;
 
-  if (detailProductImages.length <= 1) {
-    thumbnails.innerHTML = "";
-    return;
+  const hasMany = total > 1;
+  if (previous) previous.hidden = !hasMany;
+  if (next) next.hidden = !hasMany;
+  if (counter) {
+    counter.hidden = !hasMany;
+    counter.textContent = hasMany ? `${detailProductImageIndex + 1} / ${total}` : "";
   }
 
-  thumbnails.innerHTML = detailProductImages.map((image, index) => `
+  thumbnails.innerHTML = hasMany ? detailProductImages.map((image, index) => `
     <button
       type="button"
       class="detail-thumbnail ${index === detailProductImageIndex ? "active" : ""}"
@@ -512,7 +504,14 @@ function renderDetailGallery() {
     >
       <img src="${safe(image)}" alt="Miniatura ${index + 1}" loading="lazy">
     </button>
-  `).join("");
+  `).join("") : "";
+}
+
+function changeDetailImage(direction) {
+  const total = detailProductImages.length;
+  if (total <= 1) return;
+  detailProductImageIndex = (detailProductImageIndex + direction + total) % total;
+  renderDetailGallery();
 }
 
 function updateProductDetail(product) {
@@ -546,7 +545,6 @@ function updateProductDetail(product) {
 
   renderDetailGallery();
 }
-
 function openProductDetail(id) {
   const product = products.find(item => item.id === id);
   if (!product) return;
@@ -604,6 +602,30 @@ $("detailProductThumbnails").addEventListener("click", event => {
   renderDetailGallery();
 });
 
+$("detailGalleryPrev").addEventListener("click", () => changeDetailImage(-1));
+$("detailGalleryNext").addEventListener("click", () => changeDetailImage(1));
+
+// Deslizamiento táctil para recorrer las fotos desde el celular.
+const detailGalleryImage = $("detailProductImage");
+let detailTouchStartX = 0;
+let detailTouchStartY = 0;
+
+detailGalleryImage.addEventListener("touchstart", event => {
+  if (!event.touches || event.touches.length !== 1) return;
+  detailTouchStartX = event.touches[0].clientX;
+  detailTouchStartY = event.touches[0].clientY;
+}, { passive: true });
+
+detailGalleryImage.addEventListener("touchend", event => {
+  if (!event.changedTouches || !event.changedTouches.length) return;
+  const deltaX = event.changedTouches[0].clientX - detailTouchStartX;
+  const deltaY = event.changedTouches[0].clientY - detailTouchStartY;
+
+  if (Math.abs(deltaX) > 45 && Math.abs(deltaX) > Math.abs(deltaY) * 1.2) {
+    changeDetailImage(deltaX < 0 ? 1 : -1);
+  }
+}, { passive: true });
+
 $("closeProductDetail").addEventListener("click", closeProductDetail);
 
 $("productDetailModal").addEventListener("click", event => {
@@ -612,20 +634,18 @@ $("productDetailModal").addEventListener("click", event => {
   }
 });
 
+document.addEventListener("keydown", event => {
+  if (!$("productDetailModal").classList.contains("show")) return;
+  if (event.key === "ArrowLeft") changeDetailImage(-1);
+  if (event.key === "ArrowRight") changeDetailImage(1);
+  if (event.key === "Escape") closeProductDetail();
+});
+
 $("detailAddToCart").addEventListener("click", () => {
   if (!detailProductId) return;
 
   addToCart(detailProductId);
   closeProductDetail();
-});
-
-document.addEventListener("keydown", event => {
-  if (
-    event.key === "Escape" &&
-    $("productDetailModal").classList.contains("show")
-  ) {
-    closeProductDetail();
-  }
 });
 
 /* CARRITO */
@@ -661,7 +681,6 @@ function renderCart() {
 
         return `
           <div class="cart-row">
-
             ${
               product.image
                 ? `<img src="${safe(product.image)}" alt="${safe(product.name)}">`
@@ -681,7 +700,6 @@ function renderCart() {
                 Quitar
               </button>
             </div>
-
           </div>
         `;
       }).join("")
@@ -830,7 +848,7 @@ $("checkoutForm").addEventListener("submit", async event => {
         "",
         `Total de las joyas: ${formatPrice(subtotal)}`,
         "",
-        `Medio de pago: Transferencia bancaria`,
+        "Medio de pago: Transferencia bancaria",
         `Alias: ${TRANSFER_ALIAS}`,
         "Titular: Ailen Florencia Alves",
         "",
@@ -880,8 +898,6 @@ $("checkoutForm").addEventListener("submit", async event => {
     button.disabled = false;
   }
 });
-
-
 // ==========================================
 // ADMINISTRACIÓN
 // ==========================================
@@ -949,7 +965,6 @@ onAuthStateChanged(auth, user => {
     showAdminPanel();
   }
 });
-
 
 // ==========================================
 // FORMULARIO DE PRODUCTOS
@@ -1100,7 +1115,6 @@ $("adminProducts").addEventListener("click", async event => {
   }
 });
 
-
 // ==========================================
 // FORMULARIO DE FLORES
 // ==========================================
@@ -1235,10 +1249,8 @@ $("adminFlowers").addEventListener("click", async event => {
   }
 });
 
-
 // ==========================================
 // MENÚ, BÚSQUEDA Y CONTACTO
-// Las clases coinciden con los selectores del CSS responsive.
 // ==========================================
 
 $("menuToggle").addEventListener("click", () => {
@@ -1259,22 +1271,28 @@ document.querySelectorAll("#navigation > a").forEach(link => {
 $("searchButton").addEventListener("click", () => {
   const term = prompt("¿Qué joya o flor estás buscando?");
   if (term === null || !term.trim()) return;
+
   const query = term.trim().toLocaleLowerCase("es");
+
   const product = products.find(item =>
     `${item.name || ""} ${item.category || ""} ${item.description || ""}`.toLocaleLowerCase("es").includes(query)
   );
+
   if (product) {
     filterProducts(product.category || "Todos");
     openProductDetail(product.id);
     return;
   }
+
   const flower = flowers.find(item =>
     `${item.name || ""} ${item.description || ""}`.toLocaleLowerCase("es").includes(query)
   );
+
   if (flower) {
     $("flores").scrollIntoView({ behavior: "smooth" });
     return;
   }
+
   notify("No encontramos coincidencias. Probá con otro nombre.");
 });
 
@@ -1287,6 +1305,7 @@ function closeContactDropdown() {
 $("contactToggle").addEventListener("click", () => {
   const dropdown = $("contactDropdown");
   const willOpen = dropdown.hidden;
+
   dropdown.hidden = !willOpen;
   $("navContact").classList.toggle("open", willOpen);
   $("contactToggle").setAttribute("aria-expanded", String(willOpen));
@@ -1323,7 +1342,6 @@ $("overlay").addEventListener("click", () => {
 
 $("year").textContent = new Date().getFullYear();
 
-
 // ==========================================
 // INICIALIZACIÓN
 // ==========================================
@@ -1332,8 +1350,6 @@ renderProducts();
 renderFlowers();
 renderCart();
 
-// Importa el catálogo local anterior si Firestore todavía está vacío y luego
-// mantiene productos y flores sincronizados en tiempo real.
 migrateLocalCatalogIfNeeded().finally(() => startCatalogListeners());
 
 if (window.location.search.includes("pago=success")) {
