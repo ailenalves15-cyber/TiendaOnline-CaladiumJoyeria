@@ -961,8 +961,15 @@ $("logout").addEventListener("click", async () => {
 });
 
 onAuthStateChanged(auth, user => {
-  if (user?.uid === ADMIN_UID && $("adminModal").classList.contains("active")) {
-    showAdminPanel();
+  currentUser = user;
+
+  if (user?.uid === ADMIN_UID) {
+    if ($("adminModal").classList.contains("active")) {
+      showAdminPanel();
+    }
+
+    renderAdminProducts();
+    renderAdminFlowers();
   }
 });
 
