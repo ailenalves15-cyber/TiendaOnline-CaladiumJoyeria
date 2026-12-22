@@ -163,20 +163,50 @@ function saveCart() {
 
 /* OBTENER TODAS LAS FOTOS DE UN PRODUCTO */
 
+function isFallbackProductImage(url) {
+  if (typeof url !== "string" || !url.trim()) return false;
+
+  const normalized = url.trim().replace(/\\/g, "/").toLowerCase();
+
+  return (
+    normalized === "assets/referencia.png" ||
+    normalized.endsWith("/assets/referencia.png") ||
+    normalized === "./assets/referencia.png"
+  );
+}
+
 function getProductImages(product) {
   if (!product) return [];
 
-  const images = [];
+  const savedGallery = Array.isArray(product.images)
+    ? product.images
+    : [];
 
-  if (product.image) {
-    images.push(product.image);
-  }
+  // Primero mostramos las fotos propias (por ejemplo, las subidas a Cloudinary).
+  const realImages = [
+    ...savedGallery,
+    product.image
+  ].filter(url =>
+    typeof url === "string" &&
+    url.trim() &&
+    !isFallbackProductImage(url)
+  );
 
-  if (Array.isArray(product.images)) {
-    images.push(...product.images);
-  }
+  const uniqueRealImages = [...new Set(realImages)];
 
-  return [...new Set(images.filter(Boolean))];
+  // La imagen local queda únicamente como respaldo si no hay fotos propias.
+  if (uniqueRealImages.length) return uniqueRealImages;
+
+  const fallback = [
+    product.image,
+    ...savedGallery
+  ].find(url =>
+    typeof url === "string" &&
+    url.trim() &&
+    isFallbackProductImage(url)
+  );
+
+  return fallback ? [fallback] : [];
 }
 
 /* FIRESTORE: CATÁLOGO COMPARTIDO */
@@ -706,8 +736,8 @@ function renderCart() {
           <div class="cart-row">
 
             ${
-              product.image
-                ? `<img src="${safe(product.image)}" alt="${safe(product.name)}">`
+              getProductImages(product)[0]
+                ? `<img src="${safe(getProductImages(product)[0])}" alt="${safe(product.name)}">`
                 : ""
             }
 
@@ -929,21 +959,25 @@ $("checkoutForm").addEventListener("submit", async event => {
 // ==========================================
 
 function showAdminLogin() {
+  $("adminLogin").hidden = false;
+  $("adminPanel").hidden = true;
   $("adminLogin").classList.remove("hidden");
   $("adminPanel").classList.add("hidden");
-  $("adminModal").classList.add("active");
+  $("adminModal").classList.add("active", "show");
 }
 
 function showAdminPanel() {
+  $("adminLogin").hidden = true;
+  $("adminPanel").hidden = false;
   $("adminLogin").classList.add("hidden");
   $("adminPanel").classList.remove("hidden");
-  $("adminModal").classList.add("active");
+  $("adminModal").classList.add("active", "show");
   renderAdminProducts();
   renderAdminFlowers();
 }
 
 function closeAdmin() {
-  $("adminModal").classList.remove("active");
+  $("adminModal").classList.remove("active", "show");
 }
 
 $("adminOpen").addEventListener("click", () => {
@@ -1377,21 +1411,23 @@ document.querySelectorAll(".contact-dropdown-link").forEach(link => {
   });
 });
 
-$("closeCart").addEventListener("click", () => {
-  $("cartDrawer").classList.remove("active");
-  $("overlay").classList.remove("active");
-});
+function openCart() {
+  $("cartDrawer").classList.add("active", "open");
+  $("overlay").classList.add("active", "show");
+}
 
-$("openCart").addEventListener("click", () => {
-  $("cartDrawer").classList.add("active");
-  $("overlay").classList.add("active");
-});
+function closeCart() {
+  $("cartDrawer").classList.remove("active", "open");
+  $("overlay").classList.remove("active", "show");
+}
+
+$("closeCart").addEventListener("click", closeCart);
+$("openCart").addEventListener("click", openCart);
 
 $("overlay").addEventListener("click", () => {
-  $("cartDrawer").classList.remove("active");
-  $("checkoutModal").classList.remove("active");
-  $("adminModal").classList.remove("active");
-  $("overlay").classList.remove("active");
+  closeCart();
+  $("checkoutModal").classList.remove("active", "show");
+  closeAdmin();
 });
 
 $("year").textContent = new Date().getFullYear();

@@ -2121,3 +2121,9 @@ footer button {
   .product-detail-image-wrap { height: min(48vh, 330px); }
   .detail-gallery-arrow { width: 35px; height: 35px; font-size: 27px; }
 }
+
+
+/* Estados de visibilidad compartidos por la administración */
+.hidden {
+  display: none !important;
+}
