@@ -2228,3 +2228,147 @@ footer button {
     height: auto;
   }
 }
+
+
+/* =====================================
+   CALADIUM - ZOOM DE FOTOGRAFÍAS
+===================================== */
+
+.caladium-zoom {
+  position: fixed;
+  inset: 0;
+  z-index: 99999;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(20, 18, 17, 0.96);
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 0.25s ease, visibility 0.25s ease;
+  padding: 60px 20px;
+}
+
+.caladium-zoom.is-open {
+  opacity: 1;
+  visibility: visible;
+}
+
+.caladium-zoom-close {
+  position: absolute;
+  top: 18px;
+  right: 24px;
+  z-index: 3;
+  width: 44px;
+  height: 44px;
+  border: 0;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.12);
+  color: #fff;
+  font-size: 32px;
+  font-weight: 300;
+  cursor: pointer;
+}
+
+.caladium-zoom-toolbar {
+  position: absolute;
+  top: 22px;
+  left: 50%;
+  z-index: 3;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.caladium-zoom-toolbar button {
+  min-width: 42px;
+  height: 38px;
+  padding: 0 12px;
+  border: 1px solid rgba(255, 255, 255, 0.3);
+  border-radius: 20px;
+  background: rgba(255, 255, 255, 0.12);
+  color: #fff;
+  font-family: inherit;
+  font-size: 16px;
+  cursor: pointer;
+}
+
+.caladium-zoom-toolbar button:hover,
+.caladium-zoom-close:hover {
+  background: rgba(255, 255, 255, 0.25);
+}
+
+.caladium-zoom-stage {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.caladium-zoom-image {
+  display: block;
+  max-width: 100%;
+  max-height: 100%;
+  width: auto;
+  height: auto;
+  object-fit: contain;
+  transform-origin: center center;
+  transition: none;
+  user-select: none;
+  -webkit-user-drag: none;
+  will-change: transform;
+}
+
+.caladium-zoom-hint {
+  position: absolute;
+  bottom: 18px;
+  left: 15px;
+  right: 15px;
+  margin: 0;
+  color: rgba(255, 255, 255, 0.75);
+  font-family: inherit;
+  font-size: 12px;
+  text-align: center;
+  pointer-events: none;
+}
+
+body.caladium-zoom-open {
+  overflow: hidden;
+}
+
+#detailProductImage img {
+  cursor: zoom-in;
+}
+
+@media (max-width: 600px) {
+  .caladium-zoom {
+    padding: 65px 10px 55px;
+  }
+
+  .caladium-zoom-close {
+    top: 12px;
+    right: 12px;
+  }
+
+  .caladium-zoom-toolbar {
+    top: 16px;
+    left: 12px;
+    transform: none;
+  }
+
+  .caladium-zoom-image {
+    max-width: 100%;
+    max-height: 100%;
+  }
+
+  .caladium-zoom-hint {
+    font-size: 11px;
+    bottom: 14px;
+  }
+}
+
