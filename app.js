@@ -757,10 +757,11 @@ function sendWhatsApp(message) {
 $("checkout").addEventListener("click", openCheckout);
 $("closeCheckout").addEventListener("click", closeCheckout);
 
-$("checkoutPayment").addEventListener("change", event => {
-  const isTransfer = event.target.value === "transfer";
-
-  $("transferInstructions").classList.toggle("hidden", !isTransfer);
+document.querySelectorAll('input[name="checkoutPayment"]').forEach(input => {
+  input.addEventListener("change", event => {
+    const isTransfer = event.target.value === "transferencia";
+    $("transferInstructions").hidden = !isTransfer;
+  });
 });
 
 $("copyTransferAlias").addEventListener("click", async () => {
@@ -808,7 +809,7 @@ $("checkoutForm").addEventListener("submit", async event => {
   button.disabled = true;
 
   try {
-    if (paymentMethod === "transfer") {
+    if (paymentMethod === "transferencia") {
       const productLines = items.map(product =>
         `• ${product.name} - ${formatPrice(product.price)}`
       ).join("\n");
