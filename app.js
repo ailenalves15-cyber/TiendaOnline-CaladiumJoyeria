@@ -441,11 +441,7 @@ function renderProducts() {
 
                 ${
                   product.available
-                    ? `<button class="add-button product-view-action"
-                        type="button"
-                        data-view-product="${safe(product.id)}">
-                        Ver producto
-                       </button>`
+                    ? `<span class="product-availability">Disponible</span>`
                     : `<span class="unavailable">No disponible</span>`
                 }
 
@@ -991,8 +987,6 @@ $("logout").addEventListener("click", async () => {
 });
 
 onAuthStateChanged(auth, user => {
-  currentUser = user;
-
   if (user?.uid === ADMIN_UID && $("adminModal").classList.contains("active")) {
     showAdminPanel();
   }
@@ -1003,21 +997,59 @@ onAuthStateChanged(auth, user => {
 // FORMULARIO DE PRODUCTOS
 // ==========================================
 
+// Archivos nuevos seleccionados para el producto actual.
+// Se acumulan aunque se abra el selector varias veces.
+let selectedProductFiles = [];
+
+function updateProductImageMessage() {
+  const existing = products.find(
+    product => product.id === $("productId").value
+  );
+  const existingCount = getProductImages(existing).length;
+  const newCount = selectedProductFiles.length;
+
+  if (newCount && existingCount) {
+    $("productImageName").textContent =
+      `${newCount} foto(s) nueva(s) seleccionada(s). Se conservarán las ${existingCount} actuales.`;
+  } else if (newCount) {
+    $("productImageName").textContent =
+      `${newCount} foto(s) nueva(s) seleccionada(s).`;
+  } else if (existingCount) {
+    $("productImageName").textContent =
+      `El producto conserva ${existingCount} fotografía(s). Podés agregar más.`;
+  } else {
+    $("productImageName").textContent =
+      "Podés agregar fotografías de a una o varias veces.";
+  }
+}
+
 function clearProductForm() {
   $("productForm").reset();
   $("productId").value = "";
-  $("productImageName").textContent =
-    "Podés seleccionar varias fotografías.";
+  selectedProductFiles = [];
+  $("productImages").value = "";
+  updateProductImageMessage();
 }
 
 $("clearForm").addEventListener("click", clearProductForm);
 
 $("productImages").addEventListener("change", event => {
-  const files = [...event.target.files];
+  const newFiles = [...event.target.files];
 
-  $("productImageName").textContent = files.length
-    ? `${files.length} fotografía(s) seleccionada(s)`
-    : "Podés seleccionar varias fotografías.";
+  // Evitamos duplicar un mismo archivo si se lo vuelve a seleccionar.
+  for (const file of newFiles) {
+    const alreadyAdded = selectedProductFiles.some(existing =>
+      existing.name === file.name &&
+      existing.size === file.size &&
+      existing.lastModified === file.lastModified
+    );
+
+    if (!alreadyAdded) selectedProductFiles.push(file);
+  }
+
+  // Vaciar el input permite volver a elegir archivos sin borrar los anteriores.
+  event.target.value = "";
+  updateProductImageMessage();
 });
 
 $("productForm").addEventListener("submit", async event => {
@@ -1038,11 +1070,10 @@ $("productForm").addEventListener("submit", async event => {
     // Conservamos las fotografías que ya tenía el producto.
     const existingImages = getProductImages(existing);
 
-    // Subimos las nuevas fotografías seleccionadas.
-    const files = [...$("productImages").files];
-
+    // Subimos todas las fotografías nuevas acumuladas, incluso si se
+    // seleccionaron en distintas aperturas del selector.
     const uploadedImages = await Promise.all(
-      files.map(file => uploadImage(file))
+      selectedProductFiles.map(file => uploadImage(file))
     );
 
     const allImages = [
@@ -1114,14 +1145,9 @@ $("adminProducts").addEventListener("click", async event => {
     $("productDescription").value = product.description || "";
     $("productAvailable").checked = product.available !== false;
 
-    const count = getProductImages(product).length;
-
-    $("productImageName").textContent =
-      count > 0
-        ? `El producto conserva ${count} fotografía(s). Podés agregar más.`
-        : "Podés seleccionar varias fotografías.";
-
+    selectedProductFiles = [];
     $("productImages").value = "";
+    updateProductImageMessage();
 
     $("productForm").scrollIntoView({
       behavior: "smooth",

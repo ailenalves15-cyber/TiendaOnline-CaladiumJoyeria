@@ -2044,25 +2044,80 @@ footer button {
   }
 }
 
-/* CARRUSEL DE FOTOS DEL DETALLE DE PRODUCTO */
+
+/* Ajustes finales de la ficha de producto y navegación móvil */
 .product-detail-gallery { min-width: 0; }
-.product-detail-image-wrap { position: relative; min-width: 0; height: 390px; overflow: hidden; background: #f4e7dd; }
-.product-detail-image-wrap .product-detail-image { width: 100%; height: 100%; min-height: 0; overflow: hidden; touch-action: pan-y; }
-.product-detail-image-wrap .product-detail-image img { display: block; width: 100%; height: 100%; object-fit: cover; user-select: none; -webkit-user-drag: none; }
-.detail-gallery-arrow { position: absolute; z-index: 2; top: 50%; transform: translateY(-50%); width: 39px; height: 39px; display: grid; place-items: center; border: 1px solid rgba(255,255,255,.8); border-radius: 50%; background: rgba(255,250,245,.88); color: #8f5e54; font: 30px/1 Arial,sans-serif; cursor: pointer; box-shadow: 0 2px 12px rgba(70,40,30,.12); }
-.detail-gallery-arrow:hover { background: #fff; }
-.detail-gallery-prev { left: 12px; }
-.detail-gallery-next { right: 12px; }
-.detail-gallery-counter { position: absolute; z-index: 2; right: 12px; bottom: 12px; padding: 5px 10px; border-radius: 20px; background: rgba(40,30,25,.55); color: #fff; font-size: 12px; letter-spacing: .04em; }
-.detail-gallery-arrow[hidden], .detail-gallery-counter[hidden] { display: none; }
+.product-detail-image { min-height: 0; height: 390px; overflow: hidden; }
+.product-detail-image img { width: 100%; height: 100%; min-height: 0; object-fit: cover; }
 .detail-thumbnail { flex: 0 0 65px; width: 65px; height: 65px; padding: 0; border: 1px solid #e9d7c9; border-radius: 7px; overflow: hidden; background: white; cursor: pointer; opacity: .72; }
 .detail-thumbnail.active { border: 2px solid #d58e7f; opacity: 1; }
 .detail-thumbnail img { display: block; width: 100%; height: 100%; object-fit: cover; }
-@media (max-width: 650px) { .product-detail-image-wrap { height: min(48vh,330px); } .detail-gallery-arrow { width: 35px; height: 35px; font-size: 27px; } .detail-thumbnail { flex-basis: 58px; width: 58px; height: 58px; } }
+.nav-contact.open .contact-chevron { transform: rotate(180deg); }
+@media (max-width: 650px) {
+  .product-detail-gallery { min-height: 0; }
+  .product-detail-image { height: min(48vh, 330px); }
+  .detail-thumbnail { flex-basis: 58px; width: 58px; height: 58px; }
+}
 
 
-/* BOTÓN VER PRODUCTO EN LAS TARJETAS DEL CATÁLOGO */
-.product-view-action {
-  min-width: 112px;
-  white-space: nowrap;
+/* CARRUSEL DE FOTOS EN EL DETALLE DEL PRODUCTO */
+.product-detail-image-wrap {
+  position: relative;
+  min-width: 0;
+  height: 390px;
+  overflow: hidden;
+  background: #f4e7dd;
+}
+.product-detail-image-wrap .product-detail-image {
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  touch-action: pan-y;
+}
+.product-detail-image-wrap .product-detail-image img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  user-select: none;
+  -webkit-user-drag: none;
+}
+.detail-gallery-arrow {
+  position: absolute;
+  z-index: 2;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 39px;
+  height: 39px;
+  display: grid;
+  place-items: center;
+  border: 1px solid rgba(255,255,255,.8);
+  border-radius: 50%;
+  background: rgba(255,250,245,.88);
+  color: #8f5e54;
+  font-family: Arial, sans-serif;
+  font-size: 30px;
+  line-height: 1;
+  cursor: pointer;
+  box-shadow: 0 2px 12px rgba(70,40,30,.12);
+}
+.detail-gallery-arrow:hover { background: #fff; }
+.detail-gallery-prev { left: 12px; }
+.detail-gallery-next { right: 12px; }
+.detail-gallery-counter {
+  position: absolute;
+  z-index: 2;
+  right: 12px;
+  bottom: 12px;
+  padding: 5px 10px;
+  border-radius: 20px;
+  background: rgba(40,30,25,.55);
+  color: #fff;
+  font-size: 12px;
+  letter-spacing: .04em;
+}
+.detail-gallery-arrow[hidden], .detail-gallery-counter[hidden] { display: none; }
+@media (max-width: 650px) {
+  .product-detail-image-wrap { height: min(48vh, 330px); }
+  .detail-gallery-arrow { width: 35px; height: 35px; font-size: 27px; }
 }
