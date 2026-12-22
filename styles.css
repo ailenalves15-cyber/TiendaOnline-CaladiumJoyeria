@@ -2001,3 +2001,53 @@ footer button {
     flex-direction: column;
   }
 }
+
+/* FLECHAS Y CONTADOR DEL CARRUSEL */
+
+.product-detail-carousel {
+  position: relative;
+  width: 100%;
+}
+
+.carousel-arrow {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 36px;
+  height: 36px;
+  border: 1px solid rgba(213, 142, 127, 0.35);
+  border-radius: 50%;
+  background: rgba(255, 250, 245, 0.9);
+  color: var(--ink);
+  font: 400 24px/1 Montserrat, sans-serif;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  transition: background 0.2s, color 0.2s;
+  z-index: 2;
+}
+
+.carousel-arrow:hover {
+  background: var(--coral);
+  color: white;
+}
+
+.carousel-arrow.prev {
+  left: 12px;
+}
+
+.carousel-arrow.next {
+  right: 12px;
+}
+
+.carousel-counter {
+  position: absolute;
+  bottom: 12px;
+  right: 12px;
+  padding: 4px 10px;
+  border-radius: 20px;
+  background: rgba(81, 72, 63, 0.65);
+  color: #fffaf5;
+  font: 11px Montserrat, sans-serif;
+  z-index: 2;
+}
