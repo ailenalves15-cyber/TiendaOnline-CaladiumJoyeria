@@ -164,3 +164,233 @@
         <img src="assets/logo-caladium.png" alt="Caladium Joyería Botánica">
       </div>
     </section>
+        <section class="faq" id="preguntas">
+      <div class="section-title">
+        <span></span>
+        <h2>Preguntas frecuentes</h2>
+        <span></span>
+      </div>
+
+      <details>
+        <summary>¿Las flores son reales?</summary>
+        <p>¡Sí! Cada pieza incorpora flores reales, cuidadosamente seleccionadas y preservadas para conservar su belleza y transformar cada creación en algo único.</p>
+      </details>
+      <details>
+        <summary>¿De qué material están hechas las piezas?</summary>
+        <p>Nuestras joyas están elaboradas con acero quirúrgico, flores naturales preservadas y, en algunas piezas, piedras naturales.</p>
+      </details>
+      <details>
+        <summary>¿Cómo puedo realizar una compra?</summary>
+        <p>Elegí tus piezas favoritas, agregalas al carrito y completá tus datos para continuar con el medio de pago que prefieras.</p>
+      </details>
+      <details>
+        <summary>¿Qué medios de pago aceptan?</summary>
+        <p>Podés abonar mediante Mercado Pago, con tarjeta de crédito y otros medios disponibles, o por transferencia bancaria.</p>
+      </details>
+      <details>
+        <summary>¿Realizan envíos?</summary>
+        <p>¡Sí! Realizamos envíos a todo el país. El costo y la modalidad de envío se coordinan por WhatsApp y se abonan por separado.</p>
+      </details>
+      <details>
+        <summary>¿Puedo elegir una flor para una creación personalizada?</summary>
+        <p>¡Sí! Podés explorar las flores disponibles y escribirnos por WhatsApp para conversar sobre una joya personalizada.</p>
+      </details>
+    </section>
+
+    <section class="contact" id="contacto">
+      <small>¿TENÉS UNA CONSULTA?</small>
+      <h2>Estamos para ayudarte a elegir tu próxima joya</h2>
+      <a href="https://wa.me/5492284320153" id="whatsappContact"
+        class="contact-button" target="_blank" rel="noopener noreferrer">
+        Escribinos por WhatsApp →
+      </a>
+    </section>
+  </main>
+
+  <footer>
+    <p>La naturaleza convertida en joyas</p>
+    <small>© <span id="year"></span> Caladium · Joyería Botánica</small>
+    <button id="adminOpen" type="button">Administración</button>
+  </footer>
+
+  <div class="overlay" id="overlay"></div>
+
+  <aside class="cart-drawer" id="cartDrawer" aria-label="Tu carrito">
+    <div class="drawer-header">
+      <h2>Tu carrito</h2>
+      <button id="closeCart" type="button" aria-label="Cerrar carrito">×</button>
+    </div>
+    <div id="cartItems"></div>
+    <div class="cart-bottom">
+      <div class="total">
+        <span>Total</span>
+        <strong id="cartTotal">$0</strong>
+      </div>
+      <button id="checkout" class="checkout-button" type="button">Continuar con la compra</button>
+      <small>El envío se coordina directamente con CALADIUM.</small>
+    </div>
+  </aside>
+
+  <div class="checkout-modal" id="checkoutModal" aria-hidden="true">
+    <section class="checkout-box" role="dialog" aria-modal="true" aria-labelledby="checkoutTitle">
+      <button class="checkout-close" id="closeCheckout" type="button" aria-label="Cerrar">×</button>
+      <span class="checkout-eyebrow">CALADIUM · JOYERÍA BOTÁNICA</span>
+      <h2 id="checkoutTitle">Datos para tu compra</h2>
+      <p class="checkout-intro">Completá tus datos para continuar. El costo y la modalidad de envío los coordinamos personalmente por WhatsApp.</p>
+
+      <form id="checkoutForm">
+        <div class="checkout-fields">
+          <label>Nombre y apellido<input id="buyerName" name="name" autocomplete="name" required></label>
+          <label>Correo electrónico<input id="buyerEmail" name="email" type="email" autocomplete="email" required></label>
+          <label>Teléfono / WhatsApp<input id="buyerPhone" name="phone" type="tel" autocomplete="tel" required></label>
+          <label>Localidad<input id="buyerLocality" name="locality" autocomplete="address-level2" required></label>
+          <label>Provincia<input id="buyerProvince" name="province" autocomplete="address-level1" required></label>
+        </div>
+
+        <div class="checkout-payment">
+          <h3>Forma de pago</h3>
+          <label class="payment-option">
+            <input type="radio" name="checkoutPayment" value="mercadopago" checked>
+            <span><strong>Mercado Pago</strong><small>Pagá con tarjeta de crédito u otros medios disponibles.</small></span>
+          </label>
+          <label class="payment-option">
+            <input type="radio" name="checkoutPayment" value="transferencia">
+            <span><strong>Transferencia bancaria</strong><small>Transferí al alias de CALADIUM y avisame por WhatsApp.</small></span>
+          </label>
+        </div>
+
+        <div class="checkout-summary">
+          <div><span>Subtotal de las joyas</span><strong id="checkoutSubtotal">$0</strong></div>
+          <div class="checkout-summary-total"><span>Total a pagar</span><strong id="checkoutGrandTotal">$0</strong></div>
+        </div>
+
+        <div class="transfer-instructions" id="transferInstructions" hidden>
+          <h3>Datos para transferir</h3>
+          <p><span>Alias</span><strong id="transferAlias">caladium.joyeria</strong></p>
+          <p><span>Titular</span><strong>Ailen Florencia Alves</strong></p>
+          <button class="copy-alias-button" id="copyTransferAlias" type="button">Copiar alias</button>
+          <small>Una vez realizada la transferencia, avisame por WhatsApp y coordinamos el envío.</small>
+        </div>
+
+        <div class="checkout-shipping-note">El envío no está incluido. Lo coordinamos directamente por WhatsApp y se abona por separado.</div>
+        <button class="checkout-submit" id="confirmCheckout" type="submit">Continuar con Mercado Pago</button>
+      </form>
+    </section>
+  </div>
+
+  <!-- DETALLE DE PRODUCTO CON CARRUSEL -->
+  <div class="product-detail-modal" id="productDetailModal" aria-hidden="true">
+    <section class="product-detail-box" role="dialog" aria-modal="true" aria-labelledby="detailProductName">
+      <button class="product-detail-close" id="closeProductDetail" type="button" aria-label="Cerrar">×</button>
+
+      <div class="product-detail-gallery">
+        <div class="product-detail-image-wrap">
+          <button class="detail-gallery-arrow detail-gallery-prev" id="detailGalleryPrev" type="button" aria-label="Foto anterior">‹</button>
+          <div class="product-detail-image" id="detailProductImage" aria-live="polite"></div>
+          <button class="detail-gallery-arrow detail-gallery-next" id="detailGalleryNext" type="button" aria-label="Foto siguiente">›</button>
+          <span class="detail-gallery-counter" id="detailGalleryCounter" aria-live="polite"></span>
+        </div>
+        <div class="product-detail-thumbnails" id="detailProductThumbnails" aria-label="Otras fotos del producto"></div>
+      </div>
+
+      <div class="product-detail-content">
+        <span class="product-detail-category" id="detailProductCategory"></span>
+        <h2 id="detailProductName"></h2>
+        <p class="product-detail-price" id="detailProductPrice"></p>
+        <p class="product-detail-description" id="detailProductDescription"></p>
+        <span class="product-detail-status" id="detailProductStatus"></span>
+        <div class="product-detail-actions" id="detailProductActions">
+          <span class="unique-piece-note">Pieza única · 1 unidad</span>
+          <button class="detail-add-button" id="detailAddToCart" type="button">Agregar al carrito</button>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <div class="modal" id="adminModal">
+    <div class="admin-box">
+      <button class="close-modal" id="closeAdmin" type="button" aria-label="Cerrar">×</button>
+
+      <div id="adminLogin">
+        <small>ACCESO PRIVADO</small>
+        <h2>Administración</h2>
+        <input id="adminEmail" type="email" placeholder="Correo electrónico" autocomplete="username">
+        <input id="adminPassword" type="password" placeholder="Contraseña" autocomplete="current-password">
+        <button id="loginButton" type="button">Ingresar</button>
+        <p id="loginMessage"></p>
+      </div>
+
+      <div id="adminPanel" hidden>
+        <section class="admin-section">
+          <h2>Administrar flores</h2>
+          <p class="admin-description">Cargá las flores que tenés disponibles para crear piezas personalizadas.</p>
+
+          <form id="flowerForm">
+            <input type="hidden" id="flowerId">
+            <label>Nombre de la flor
+              <input id="flowerName" type="text" required placeholder="Ej.: Siempreviva">
+            </label>
+            <label>Tamaño aproximado
+              <input id="flowerSize" type="text" required placeholder="Ej.: 1,5 cm aprox.">
+            </label>
+            <label>Fotografía de la flor
+              <input id="flowerImage" type="file" accept="image/jpeg,image/png,image/webp">
+              <small id="flowerImageName">Ninguna fotografía seleccionada</small>
+            </label>
+            <label>Descripción
+              <textarea id="flowerDescription" placeholder="Contá algo sobre esta flor..."></textarea>
+            </label>
+            <label class="available-label">
+              <input id="flowerAvailable" type="checkbox" checked>
+              Disponible para nuevas creaciones
+            </label>
+            <button type="submit">Guardar flor</button>
+            <button type="button" id="clearFlowerForm">Limpiar</button>
+          </form>
+
+          <div class="admin-list-heading"><h3>Mis flores</h3></div>
+          <div id="adminFlowers"></div>
+        </section>
+
+        <div class="admin-divider"></div>
+
+        <section class="admin-section">
+          <h2>Administrar joyas</h2>
+          <form id="productForm">
+            <input type="hidden" id="productId">
+            <label>Nombre<input id="productName" required></label>
+            <label>Categoría
+              <select id="productCategory">
+                <option>Collares</option>
+                <option>Aros</option>
+                <option>Pulseras</option>
+                <option>Anillos</option>
+              </select>
+            </label>
+            <label>Precio<input id="productPrice" type="number" min="0" required></label>
+            <label>Fotografías del producto
+              <input id="productImages" type="file" accept="image/jpeg,image/png,image/webp" multiple>
+              <small id="productImageName">Podés seleccionar varias fotos. Las nuevas se suman a las existentes.</small>
+            </label>
+            <label>Descripción<textarea id="productDescription"></textarea></label>
+            <label class="available-label">
+              <input id="productAvailable" type="checkbox" checked>
+              Disponible
+            </label>
+            <button type="submit">Guardar producto</button>
+            <button type="button" id="clearForm">Limpiar</button>
+          </form>
+
+          <div class="admin-list-heading"><h3>Mis joyas</h3></div>
+          <div id="adminProducts"></div>
+        </section>
+
+        <button id="logout" type="button">Cerrar sesión</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" role="status" aria-live="polite"></div>
+  <script type="module" src="app.js?v=16"></script>
+</body>
+</html>
