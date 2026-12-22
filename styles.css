@@ -2127,3 +2127,67 @@ footer button {
 .hidden {
   display: none !important;
 }
+
+
+
+/* CALADIUM: mostrar las fotografías completas, sin recortarlas */
+.flower-image,
+.product-image,
+.product-detail-image-wrap,
+.product-detail-image,
+.cart-row img,
+.detail-thumbnail {
+  background-color: #f4e7dd;
+}
+
+.flower-image img,
+.product-image img,
+.product-detail-image img,
+.product-detail-image-wrap .product-detail-image img,
+.cart-row img,
+.detail-thumbnail img {
+  object-fit: contain !important;
+  object-position: center center;
+}
+
+.product-image,
+.flower-image {
+  overflow: hidden;
+}
+
+.product-image img,
+.flower-image img {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+/* En el detalle se conserva un marco uniforme, pero se ve toda la joya. */
+.product-detail-image-wrap {
+  height: 390px;
+  overflow: hidden;
+}
+
+.product-detail-image-wrap .product-detail-image,
+.product-detail-image-wrap .product-detail-image img {
+  width: 100%;
+  height: 100%;
+}
+
+.product-detail-image-wrap .product-detail-image img {
+  display: block;
+}
+
+/* En el carrito y las miniaturas también se muestra la foto completa. */
+.cart-row img,
+.detail-thumbnail img {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+@media (max-width: 650px) {
+  .product-detail-image-wrap {
+    height: min(48vh, 330px);
+  }
+}
