@@ -891,12 +891,23 @@ function sendWhatsApp(message) {
 $("checkout").addEventListener("click", openCheckout);
 $("closeCheckout").addEventListener("click", closeCheckout);
 
+function updateCheckoutPaymentUI() {
+  const paymentMethod = document.querySelector(
+    'input[name="checkoutPayment"]:checked'
+  )?.value;
+  const isTransfer = paymentMethod === "transferencia";
+
+  $("transferInstructions").hidden = !isTransfer;
+  $("confirmCheckout").textContent = isTransfer
+    ? "Finalizar compra"
+    : "Continuar con Mercado Pago";
+}
+
 document.querySelectorAll('input[name="checkoutPayment"]').forEach(input => {
-  input.addEventListener("change", event => {
-    const isTransfer = event.target.value === "transferencia";
-    $("transferInstructions").hidden = !isTransfer;
-  });
+  input.addEventListener("change", updateCheckoutPaymentUI);
 });
+
+updateCheckoutPaymentUI();
 
 $("copyTransferAlias").addEventListener("click", async () => {
   try {
@@ -986,13 +997,15 @@ $("checkoutForm").addEventListener("submit", async event => {
       ].join("\n");
 
       const whatsappUrl = `https://wa.me/${WHATSAPP_NUMBER}?text=${encodeURIComponent(message)}`;
-      if (transferWindow && !transferWindow.closed) {
-        transferWindow.location.href = whatsappUrl;
-      } else {
-        sendWhatsApp(message);
-      }
 
-      // Registramos la apertura del canal de WhatsApp; nunca confirma el pago.
+      // La reserva ya fue creada por el servidor: vaciamos el carrito antes
+      // de abrir WhatsApp para evitar que el pedido siga apareciendo pendiente.
+      cart = [];
+      renderCart();
+      closeCheckout();
+      showToast("Tu pieza quedó reservada durante 30 minutos ♡");
+
+      // Registramos el aviso de transferencia. Esto no confirma el pago.
       try {
         await fetch(`${CHECKOUT_WORKER_URL}/notify-transfer`, {
           method: "POST",
@@ -1000,11 +1013,17 @@ $("checkoutForm").addEventListener("submit", async event => {
           body: JSON.stringify({ orderId: result.orderId })
         });
       } catch (notifyError) {
-        console.warn("No se pudo registrar la apertura de WhatsApp:", notifyError);
+        console.warn("No se pudo registrar el aviso de WhatsApp:", notifyError);
       }
 
-      closeCheckout();
-      showToast("Tu pieza quedó reservada durante 30 minutos ♡");
+      // Si el navegador permitió abrir una pestaña durante el clic, usamos
+      // esa pestaña. Si bloqueó la ventana emergente, abrimos WhatsApp en la
+      // pestaña actual para que el cliente no se quede sin poder avisarnos.
+      if (transferWindow && !transferWindow.closed) {
+        transferWindow.location.href = whatsappUrl;
+      } else {
+        window.location.href = whatsappUrl;
+      }
       return;
     }
 
