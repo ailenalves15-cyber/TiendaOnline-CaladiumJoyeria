@@ -434,13 +434,11 @@ $("flowerGrid").addEventListener("click", event => {
 function getProductCollection(product) {
   const description = String(product.description || "").trim();
 
-  // Si la descripción empieza con el nombre de una colección
-  // en mayúsculas, lo extraemos para mostrarlo en el catálogo.
   const match = description.match(
-    /^(COLECCI[ÓO]N\s+[A-ZÁÉÍÓÚÜÑ]+(?:\s+[A-ZÁÉÍÓÚÜÑ]+)*)/
+    /^(COLECCI[ÓO]N\s+[A-ZÁÉÍÓÚÜÑ]+(?:\s+[A-ZÁÉÍÓÚÜÑ]+)*)(?=\s+[A-ZÁÉÍÓÚÜÑ]*[a-záéíóúüñ])/ 
   );
 
-  return match ? match[1] : "";
+  return match ? match[1].trim() : "";
 }
 
 function renderProducts() {
