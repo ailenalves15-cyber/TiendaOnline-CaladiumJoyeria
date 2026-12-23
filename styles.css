@@ -2447,3 +2447,8 @@ body.caladium-zoom-open {
   }
 }
 
+/* Ocultar el contenedor de miniaturas cuando está vacío */
+.product-detail-thumbnails[hidden] {
+  display: none !important;
+}
+
