@@ -2452,3 +2452,27 @@ body.caladium-zoom-open {
   display: none !important;
 }
 
+/* CALADIUM - CORRECCIÓN DE ALTURA DE LA GALERÍA */
+
+.product-detail-box {
+  align-items: start !important;
+}
+
+.product-detail-gallery {
+  height: fit-content !important;
+  min-height: 0 !important;
+  align-self: start !important;
+  background: transparent !important;
+  flex: 0 0 auto !important;
+}
+
+.product-detail-image-wrap {
+  height: 390px !important;
+  min-height: 0 !important;
+  flex: 0 0 390px !important;
+}
+
+.product-detail-thumbnails[hidden] {
+  display: none !important;
+}
+
