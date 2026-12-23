@@ -575,9 +575,31 @@ a {
   gap: 8px;
 }
 
+/* PRECIO DEL CATÁLOGO CALADIUM */
 .price {
-  font-size: 19px;
-  color: var(--olive-dark);
+  display: block;
+  font-family: "Montserrat", Arial, sans-serif;
+  font-size: 22px;
+  font-weight: 600;
+  letter-spacing: -0.4px;
+  color: #51483f;
+  line-height: 1.2;
+}
+
+.product-bottom {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 5px;
+}
+
+.product-payment-discount {
+  display: block;
+  color: #a16f63;
+  font-family: "Montserrat", Arial, sans-serif;
+  font-size: 10px;
+  font-weight: 500;
+  letter-spacing: 0.1px;
 }
 
 .add-button {
