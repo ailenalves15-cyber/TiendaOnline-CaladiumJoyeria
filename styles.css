@@ -2452,27 +2452,55 @@ body.caladium-zoom-open {
   display: none !important;
 }
 
-/* CALADIUM - CORRECCIÓN DE ALTURA DE LA GALERÍA */
+/* GALERÍA DEL DETALLE: IMAGEN CENTRADA VERTICALMENTE */
 
 .product-detail-box {
-  align-items: start !important;
+  align-items: stretch !important;
 }
 
 .product-detail-gallery {
-  height: fit-content !important;
+  height: 100% !important;
   min-height: 0 !important;
-  align-self: start !important;
-  background: transparent !important;
-  flex: 0 0 auto !important;
+  align-self: stretch !important;
+  display: flex !important;
+  flex-direction: column !important;
+  justify-content: center !important;
+  background: #f5e7df !important;
+  padding: 24px !important;
+  box-sizing: border-box !important;
 }
 
 .product-detail-image-wrap {
-  height: 390px !important;
+  width: 100% !important;
+  height: 100% !important;
   min-height: 0 !important;
-  flex: 0 0 390px !important;
+  flex: 1 1 auto !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  position: relative !important;
+}
+
+.product-detail-image {
+  width: 100% !important;
+  height: 100% !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+}
+
+.product-detail-image img {
+  width: 100% !important;
+  height: 100% !important;
+  object-fit: contain !important;
+  object-position: center !important;
+}
+
+.product-detail-thumbnails {
+  flex: 0 0 auto !important;
+  margin-top: 12px !important;
 }
 
 .product-detail-thumbnails[hidden] {
   display: none !important;
 }
-
