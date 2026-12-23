@@ -430,6 +430,19 @@ $("flowerGrid").addEventListener("click", event => {
 
 /* PRODUCTOS */
 
+
+function getProductCollection(product) {
+  const description = String(product.description || "").trim();
+
+  // Si la descripción empieza con el nombre de una colección
+  // en mayúsculas, lo extraemos para mostrarlo en el catálogo.
+  const match = description.match(
+    /^(COLECCI[ÓO]N\s+[A-ZÁÉÍÓÚÜÑ]+(?:\s+[A-ZÁÉÍÓÚÜÑ]+)*)/
+  );
+
+  return match ? match[1] : "";
+}
+
 function renderProducts() {
   const visible = products.filter(product =>
     activeFilter === "Todos" ||
@@ -440,6 +453,7 @@ function renderProducts() {
     ? visible.map(product => {
         const productImages = getProductImages(product);
         const firstImage = productImages[0];
+        const collection = getProductCollection(product);
 
         return `
           <article class="product-card">
@@ -463,19 +477,16 @@ function renderProducts() {
 
               <h3>${safe(product.name)}</h3>
 
-              <p>${safe(product.description)}</p>
+              ${
+                collection
+                  ? `<p class="product-collection">${safe(collection)}</p>`
+                  : ""
+              }
 
               <div class="product-bottom">
-
                 <span class="price">${money(product.price)}</span>
-
-                ${
-                  product.available
-                    ? `<span class="product-availability">Disponible</span>`
-                    : `<span class="unavailable">No disponible</span>`
-                }
-
               </div>
+
             </div>
           </article>
         `;
@@ -487,6 +498,7 @@ function renderProducts() {
       ? "Piezas disponibles"
       : activeFilter;
 }
+
 
 /* FILTROS */
 
