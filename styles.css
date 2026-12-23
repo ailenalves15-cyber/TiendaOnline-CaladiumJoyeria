@@ -579,9 +579,9 @@ a {
 .price {
   display: block;
   font-family: "Montserrat", Arial, sans-serif;
-  font-size: 22px;
-  font-weight: 600;
-  letter-spacing: -0.4px;
+  font-size: 26px;
+  font-weight: 800;
+  letter-spacing: -0.5px;
   color: #51483f;
   line-height: 1.2;
 }
