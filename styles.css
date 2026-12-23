@@ -1475,9 +1475,13 @@ footer button {
 }
 
 .product-detail-price {
+  display: block;
   margin: 10px 0 22px;
-  color: var(--olive-dark);
-  font-size: 27px;
+  font-family: "Montserrat", Arial, sans-serif;
+  font-size: 15px;
+  font-weight: 800;
+  line-height: 1.2;
+  color: #a16f63;
 }
 
 .product-detail-description {
