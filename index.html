@@ -4,11 +4,6 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="theme-color" content="#fbf3eb">
-  <link rel="manifest" href="manifest.json">
-<link rel="apple-touch-icon" href="assets/logo-caladium.png">
-<meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="CALADIUM">
-<meta name="apple-mobile-web-app-status-bar-style" content="default">
   <title>Caladium | Joyería Botánica</title>
 
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -111,9 +106,8 @@
   <main>
 
     <!-- PORTADA -->
-<section class="hero" id="inicio">
-  <img src="assets/referencia.png" alt="CALADIUM · Joyería Botánica">
-</section>
+    <section class="hero" id="inicio">
+    </section>
 
     <!-- BENEFICIOS -->
     <section class="benefits">
@@ -344,6 +338,7 @@
       </button>
 
       <small>El envío se coordina directamente con CALADIUM.</small>
+      <p class="cart-reservation-note">Agregar una pieza al carrito no garantiza su disponibilidad. La reserva se realiza al iniciar el proceso de pago.</p>
 
     </div>
   </aside>
@@ -383,7 +378,7 @@
           <p><span>Alias</span><strong id="transferAlias">caladium.joyeria</strong></p>
           <p><span>Titular</span><strong>Ailen Florencia Alves</strong></p>
           <button class="copy-alias-button" id="copyTransferAlias" type="button">Copiar alias</button>
-          <small>Una vez realizada la transferencia, avisame por WhatsApp y coordinamos el envío.</small>
+          <small>Tu pieza quedará reservada durante 30 minutos al iniciar el pago. Una vez realizada la transferencia, enviá el comprobante por WhatsApp. La compra se confirma cuando CALADIUM verifica el ingreso del dinero.</small>
         </div>
         <div class="checkout-shipping-note">El envío no está incluido. Lo coordinamos directamente por WhatsApp y se abona por separado.</div>
         <button class="checkout-submit" id="confirmCheckout" type="submit">Continuar con Mercado Pago</button>
@@ -412,6 +407,7 @@
         <p class="product-detail-price" id="detailProductPrice"></p>
         <p class="product-detail-description" id="detailProductDescription"></p>
         <span class="product-detail-status" id="detailProductStatus"></span>
+        <p class="detail-reservation-message" id="detailReservationMessage" hidden></p>
         <div class="product-detail-actions" id="detailProductActions">
           <span class="unique-piece-note">Pieza única · 1 unidad</span>
           <button class="detail-add-button" id="detailAddToCart" type="button">Agregar al carrito</button>
@@ -576,6 +572,15 @@
 
         </section>
 
+        <div class="admin-divider"></div>
+
+        <section class="admin-section" id="pendingPaymentsSection">
+          <h2>Pagos pendientes</h2>
+          <p class="admin-description">Revisá los comprobantes que te envían por transferencia. Confirmá únicamente cuando hayas verificado el ingreso del dinero en tu cuenta.</p>
+          <div id="pendingPayments"><p class="admin-empty">Las transferencias pendientes aparecerán acá.</p></div>
+          <button type="button" id="refreshPendingPayments" class="refresh-pending-button">Actualizar pagos pendientes</button>
+        </section>
+
         <button id="logout" type="button">Cerrar sesión</button>
 
       </div>
@@ -585,16 +590,6 @@
   <div id="toast" role="status" aria-live="polite"></div>
 
   <script type="module" src="app.js?v=19"></script>
-  <script src="zoom.js?v=1"></script>
-  <script>
-  if ("serviceWorker" in navigator) {
-    window.addEventListener("load", () => {
-      navigator.serviceWorker.register("./service-worker.js")
-        .then(() => console.log("CALADIUM está lista para instalarse"))
-        .catch(error => console.error("Error al registrar la aplicación:", error));
-    });
-  }
-</script>
 
 </body>
 </html>
