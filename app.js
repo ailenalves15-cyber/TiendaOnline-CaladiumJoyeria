@@ -539,7 +539,11 @@ function renderDetailGallery() {
   if (!mainImage || !thumbnails) return;
 
   const total = detailProductImages.length;
-  if (total && detailProductImageIndex >= total) detailProductImageIndex = 0;
+
+  if (total && detailProductImageIndex >= total) {
+    detailProductImageIndex = 0;
+  }
+
   const currentImage = detailProductImages[detailProductImageIndex];
 
   mainImage.innerHTML = currentImage
@@ -547,24 +551,34 @@ function renderDetailGallery() {
     : `<div class="product-detail-placeholder">✿</div>`;
 
   const hasMany = total > 1;
+
+  // Ocultar completamente el espacio de miniaturas
+  // cuando el producto no tiene más de una fotografía.
+  thumbnails.hidden = !hasMany;
+
   if (previous) previous.hidden = !hasMany;
   if (next) next.hidden = !hasMany;
+
   if (counter) {
     counter.hidden = !hasMany;
-    counter.textContent = hasMany ? `${detailProductImageIndex + 1} / ${total}` : "";
+    counter.textContent = hasMany
+      ? `${detailProductImageIndex + 1} / ${total}`
+      : "";
   }
 
-  thumbnails.innerHTML = hasMany ? detailProductImages.map((image, index) => `
-    <button
-      type="button"
-      class="detail-thumbnail ${index === detailProductImageIndex ? "active" : ""}"
-      data-detail-image="${index}"
-      aria-label="Ver fotografía ${index + 1}"
-      aria-pressed="${index === detailProductImageIndex}"
-    >
-      <img src="${safe(image)}" alt="Miniatura ${index + 1}" loading="lazy">
-    </button>
-  `).join("") : "";
+  thumbnails.innerHTML = hasMany
+    ? detailProductImages.map((image, index) => `
+        <button
+          type="button"
+          class="detail-thumbnail ${index === detailProductImageIndex ? "active" : ""}"
+          data-detail-image="${index}"
+          aria-label="Ver fotografía ${index + 1}"
+          aria-pressed="${index === detailProductImageIndex}"
+        >
+          <img src="${safe(image)}" alt="Miniatura ${index + 1}" loading="lazy">
+        </button>
+      `).join("")
+    : "";
 }
 
 function changeDetailImage(direction) {
