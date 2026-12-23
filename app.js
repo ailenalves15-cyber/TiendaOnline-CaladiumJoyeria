@@ -119,8 +119,23 @@ let currentUser = null;
 let detailProductId = null;
 let detailProductImages = [];
 let detailProductImageIndex = 0;
+let reservationRefreshTimer = null;
 
 const $ = id => document.getElementById(id);
+
+function isProductTemporarilyReserved(product) {
+  return Boolean(
+    product?.reservedBy &&
+    product?.reservedUntil &&
+    Date.parse(product.reservedUntil) > Date.now()
+  );
+}
+
+function productAvailabilityLabel(product) {
+  if (!product?.available) return "No disponible";
+  if (isProductTemporarilyReserved(product)) return "Temporalmente reservada";
+  return "Disponible";
+}
 
 function money(value) {
   return new Intl.NumberFormat("es-AR", {
@@ -468,6 +483,7 @@ function renderProducts() {
               }
 
               <span class="product-view-label">Ver producto</span>
+              ${isProductTemporarilyReserved(product) ? '<span class="product-reserved-badge">Temporalmente reservada</span>' : ''}
 
             </button>
 
@@ -539,11 +555,7 @@ function renderDetailGallery() {
   if (!mainImage || !thumbnails) return;
 
   const total = detailProductImages.length;
-
-  if (total && detailProductImageIndex >= total) {
-    detailProductImageIndex = 0;
-  }
-
+  if (total && detailProductImageIndex >= total) detailProductImageIndex = 0;
   const currentImage = detailProductImages[detailProductImageIndex];
 
   mainImage.innerHTML = currentImage
@@ -551,34 +563,24 @@ function renderDetailGallery() {
     : `<div class="product-detail-placeholder">✿</div>`;
 
   const hasMany = total > 1;
-
-  // Ocultar completamente el espacio de miniaturas
-  // cuando el producto no tiene más de una fotografía.
-  thumbnails.hidden = !hasMany;
-
   if (previous) previous.hidden = !hasMany;
   if (next) next.hidden = !hasMany;
-
   if (counter) {
     counter.hidden = !hasMany;
-    counter.textContent = hasMany
-      ? `${detailProductImageIndex + 1} / ${total}`
-      : "";
+    counter.textContent = hasMany ? `${detailProductImageIndex + 1} / ${total}` : "";
   }
 
-  thumbnails.innerHTML = hasMany
-    ? detailProductImages.map((image, index) => `
-        <button
-          type="button"
-          class="detail-thumbnail ${index === detailProductImageIndex ? "active" : ""}"
-          data-detail-image="${index}"
-          aria-label="Ver fotografía ${index + 1}"
-          aria-pressed="${index === detailProductImageIndex}"
-        >
-          <img src="${safe(image)}" alt="Miniatura ${index + 1}" loading="lazy">
-        </button>
-      `).join("")
-    : "";
+  thumbnails.innerHTML = hasMany ? detailProductImages.map((image, index) => `
+    <button
+      type="button"
+      class="detail-thumbnail ${index === detailProductImageIndex ? "active" : ""}"
+      data-detail-image="${index}"
+      aria-label="Ver fotografía ${index + 1}"
+      aria-pressed="${index === detailProductImageIndex}"
+    >
+      <img src="${safe(image)}" alt="Miniatura ${index + 1}" loading="lazy">
+    </button>
+  `).join("") : "";
 }
 
 function changeDetailImage(direction) {
@@ -607,15 +609,35 @@ function updateProductDetail(product) {
   $("detailProductDescription").textContent =
     product.description || "Una pieza especial de CALADIUM.";
 
-  $("detailProductStatus").textContent =
-    product.available ? "Disponible" : "No disponible";
-
+  const temporarilyReserved = isProductTemporarilyReserved(product);
+  $("detailProductStatus").textContent = productAvailabilityLabel(product);
   $("detailProductStatus").classList.toggle(
     "unavailable",
-    !product.available
+    !product.available || temporarilyReserved
   );
+  $("detailProductActions").hidden = !product.available || temporarilyReserved;
+  const reservationMessage = $("detailReservationMessage");
+  if (reservationMessage) {
+    reservationMessage.hidden = !temporarilyReserved;
+    reservationMessage.textContent = temporarilyReserved
+      ? "Otra persona está realizando el proceso de compra de esta joya. La reserva dura 30 minutos; si no completa la compra, volverá a estar disponible. ¡Gracias por tu paciencia!"
+      : "";
+  }
 
-  $("detailProductActions").hidden = !product.available;
+  if (reservationRefreshTimer) clearTimeout(reservationRefreshTimer);
+  if (temporarilyReserved) {
+    const remaining = Math.max(0, Date.parse(product.reservedUntil) - Date.now()) + 150;
+    reservationRefreshTimer = setTimeout(() => {
+      const latestProduct = products.find(item => item.id === product.id);
+      if (latestProduct && detailProductId === product.id) updateProductDetail(latestProduct);
+    }, remaining);
+  }
+
+  if (temporarilyReserved) {
+    $("detailProductStatus").title = "La reserva se libera automáticamente al cumplirse los 30 minutos.";
+  } else {
+    $("detailProductStatus").removeAttribute("title");
+  }
 
   renderDetailGallery();
 }
@@ -648,6 +670,8 @@ function closeProductDetail() {
   detailProductId = null;
   detailProductImages = [];
   detailProductImageIndex = 0;
+  if (reservationRefreshTimer) clearTimeout(reservationRefreshTimer);
+  reservationRefreshTimer = null;
 }
 
 $("productGrid").addEventListener("click", event => {
@@ -734,7 +758,15 @@ document.addEventListener("keydown", event => {
 function addToCart(id) {
   const product = products.find(item => item.id === id);
 
-  if (!product || !product.available) return;
+  if (!product || !product.available) {
+    notify("Esta pieza ya no está disponible.");
+    return;
+  }
+
+  if (isProductTemporarilyReserved(product)) {
+    notify("Esta pieza está temporalmente reservada. Probá nuevamente en unos minutos.");
+    return;
+  }
 
   const existing = cart.find(item => item.id === id);
 
@@ -909,16 +941,34 @@ $("checkoutForm").addEventListener("submit", async event => {
 
   const button = $("confirmCheckout");
   button.disabled = true;
+  // Abrimos la pestaña de WhatsApp durante el clic para evitar que el navegador
+  // bloquee la apertura después de completar las llamadas al servidor.
+  const transferWindow = paymentMethod === "transferencia"
+    ? window.open("about:blank", "_blank")
+    : null;
 
   try {
     if (paymentMethod === "transferencia") {
+      const response = await fetch(`${CHECKOUT_WORKER_URL}/create-transfer-order`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          customer,
+          items: items.map(product => ({ id: product.id, quantity: 1 }))
+        })
+      });
+      const result = await response.json();
+      if (!response.ok || !result.orderId) {
+        throw new Error(result.error || "No se pudo reservar tu pieza. Intentá nuevamente.");
+      }
+
       const productLines = items.map(product =>
         `• ${product.name} - ${formatPrice(product.price)}`
       ).join("\n");
-
       const message = [
-        "¡Hola! Quiero realizar este pedido de CALADIUM.",
+        "¡Hola! Ya inicié mi compra en CALADIUM y elegí transferencia.",
         "",
+        `Número de reserva: ${result.orderId}`,
         `Nombre: ${customer.name}`,
         `Email: ${customer.email}`,
         `Teléfono: ${customer.phone}`,
@@ -929,51 +979,56 @@ $("checkoutForm").addEventListener("submit", async event => {
         productLines,
         "",
         `Total de las joyas: ${formatPrice(subtotal)}`,
-        "",
-        `Medio de pago: Transferencia bancaria`,
         `Alias: ${TRANSFER_ALIAS}`,
         "Titular: Ailen Florencia Alves",
         "",
-        "El envío se coordina aparte por WhatsApp. Enviaré el comprobante de transferencia por este medio."
+        "Voy a enviarte el comprobante por este medio. Entiendo que la compra queda confirmada cuando CALADIUM verifique la transferencia."
       ].join("\n");
 
-      sendWhatsApp(message);
+      const whatsappUrl = `https://wa.me/${WHATSAPP_NUMBER}?text=${encodeURIComponent(message)}`;
+      if (transferWindow && !transferWindow.closed) {
+        transferWindow.location.href = whatsappUrl;
+      } else {
+        sendWhatsApp(message);
+      }
+
+      // Registramos la apertura del canal de WhatsApp; nunca confirma el pago.
+      try {
+        await fetch(`${CHECKOUT_WORKER_URL}/notify-transfer`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ orderId: result.orderId })
+        });
+      } catch (notifyError) {
+        console.warn("No se pudo registrar la apertura de WhatsApp:", notifyError);
+      }
+
       closeCheckout();
+      showToast("Tu pieza quedó reservada durante 30 minutos ♡");
       return;
     }
 
     if (paymentMethod === "mercadopago") {
-      const response = await fetch(
-        `${CHECKOUT_WORKER_URL}/create-order`,
-        {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json"
-          },
-          body: JSON.stringify({
-            customer,
-            items: items.map(product => ({
-              id: product.id,
-              quantity: 1
-            }))
-          })
-        }
-      );
+      const response = await fetch(`${CHECKOUT_WORKER_URL}/create-order`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          customer,
+          items: items.map(product => ({ id: product.id, quantity: 1 }))
+        })
+      });
 
       const result = await response.json();
-
       if (!response.ok || !result.checkoutUrl) {
-        throw new Error(
-          result.error || "No se pudo iniciar el pago con Mercado Pago."
-        );
+        throw new Error(result.error || "No se pudo iniciar el pago con Mercado Pago.");
       }
-
       window.location.href = result.checkoutUrl;
       return;
     }
 
     showToast("Seleccioná un medio de pago.");
   } catch (error) {
+    if (transferWindow && !transferWindow.closed) transferWindow.close();
     console.error("Error en checkout:", error);
     showToast(error.message || "Ocurrió un error al procesar el pedido.");
   } finally {
@@ -1002,6 +1057,7 @@ function showAdminPanel() {
   $("adminModal").classList.add("active", "show");
   renderAdminProducts();
   renderAdminFlowers();
+  loadPendingPayments();
 }
 
 function closeAdmin() {
@@ -1054,6 +1110,90 @@ onAuthStateChanged(auth, user => {
   }
 });
 
+
+// ==========================================
+// PAGOS PENDIENTES - TRANSFERENCIAS
+// ==========================================
+
+async function adminRequest(path, options = {}) {
+  const user = auth.currentUser;
+  if (!user || user.uid !== ADMIN_UID) throw new Error("Iniciá sesión como administradora.");
+  const token = await user.getIdToken();
+  const response = await fetch(`${CHECKOUT_WORKER_URL}${path}`, {
+    ...options,
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${token}`,
+      ...(options.headers || {})
+    }
+  });
+  const result = await response.json();
+  if (!response.ok) throw new Error(result.error || "No se pudo completar la operación.");
+  return result;
+}
+
+function renderPendingPayments(orders) {
+  const container = $("pendingPayments");
+  if (!container) return;
+  if (!orders.length) {
+    container.innerHTML = '<p class="admin-empty">No hay transferencias pendientes de revisión ♡</p>';
+    return;
+  }
+  container.innerHTML = orders.map(order => {
+    const customer = order.customer || {};
+    const productsText = (order.items || []).map(item =>
+      `<li>${escapeHTML(item.title || "Joya CALADIUM")} · ${formatPrice(item.unit_price)}</li>`
+    ).join("");
+    const reported = order.status === "transfer_reported";
+    return `
+      <article class="pending-payment-card">
+        <div class="pending-payment-top">
+          <strong>${escapeHTML(customer.name || "Cliente")}</strong>
+          <span class="pending-payment-state ${reported ? "reported" : "waiting"}">${reported ? "Se abrió WhatsApp" : "Esperando aviso"}</span>
+        </div>
+        <p>${escapeHTML(customer.email || "")} · ${escapeHTML(customer.phone || "")}</p>
+        <p>${escapeHTML(customer.locality || "")}${customer.province ? `, ${escapeHTML(customer.province)}` : ""}</p>
+        <ul>${productsText}</ul>
+        <div class="pending-payment-total">Total: <strong>${formatPrice(order.total)}</strong></div>
+        <small>Reserva hasta: ${new Date(order.expiresAt).toLocaleString("es-AR")}</small>
+        <button type="button" data-confirm-transfer="${escapeHTML(order.orderId)}">Confirmar transferencia recibida</button>
+      </article>`;
+  }).join("");
+}
+
+$("refreshPendingPayments")?.addEventListener("click", loadPendingPayments);
+
+async function loadPendingPayments() {
+  const container = $("pendingPayments");
+  if (!container || auth.currentUser?.uid !== ADMIN_UID) return;
+  container.innerHTML = '<p class="admin-empty">Cargando transferencias...</p>';
+  try {
+    const result = await adminRequest("/admin/pending-transfers");
+    renderPendingPayments(result.orders || []);
+  } catch (error) {
+    console.error("Error cargando pagos pendientes:", error);
+    container.innerHTML = `<p class="admin-empty">${escapeHTML(error.message)}</p>`;
+  }
+}
+
+$("pendingPayments")?.addEventListener("click", async event => {
+  const button = event.target.closest("[data-confirm-transfer]");
+  if (!button) return;
+  const orderId = button.dataset.confirmTransfer;
+  if (!confirm("Confirmá solamente si verificaste que el dinero ingresó a tu cuenta. ¿La transferencia fue recibida?")) return;
+  button.disabled = true;
+  try {
+    await adminRequest("/admin/confirm-transfer", {
+      method: "POST",
+      body: JSON.stringify({ orderId })
+    });
+    showToast("Transferencia confirmada. La pieza quedó vendida.");
+    await loadPendingPayments();
+  } catch (error) {
+    showToast(error.message || "No se pudo confirmar la transferencia.");
+    button.disabled = false;
+  }
+});
 
 // ==========================================
 // FORMULARIO DE PRODUCTOS
@@ -1468,6 +1608,15 @@ $("year").textContent = new Date().getFullYear();
 renderProducts();
 renderFlowers();
 renderCart();
+
+// Actualiza las etiquetas de reserva aunque la página permanezca abierta.
+setInterval(() => {
+  renderProducts();
+  if (detailProductId) {
+    const currentProduct = products.find(item => item.id === detailProductId);
+    if (currentProduct) updateProductDetail(currentProduct);
+  }
+}, 15000);
 
 // Importa el catálogo local anterior si Firestore todavía está vacío y luego
 // mantiene productos y flores sincronizados en tiempo real.
