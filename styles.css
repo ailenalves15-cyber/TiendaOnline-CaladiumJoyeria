@@ -2413,3 +2413,37 @@ body.caladium-zoom-open {
   }
 }
 
+/* CORRECCIÓN DEFINITIVA: ESPACIO VACÍO EN LA GALERÍA */
+.product-detail-gallery {
+  min-height: 0 !important;
+  height: auto !important;
+  align-self: start;
+}
+
+.product-detail-image-wrap {
+  height: 390px !important;
+  min-height: 0 !important;
+}
+
+.product-detail-image-wrap .product-detail-image {
+  height: 100% !important;
+  min-height: 0 !important;
+}
+
+.product-detail-image-wrap .product-detail-image img {
+  height: 100% !important;
+  min-height: 0 !important;
+  object-fit: contain !important;
+}
+
+.product-detail-placeholder {
+  min-height: 0 !important;
+  height: 100% !important;
+}
+
+@media (max-width: 650px) {
+  .product-detail-image-wrap {
+    height: min(48vh, 330px) !important;
+  }
+}
+
