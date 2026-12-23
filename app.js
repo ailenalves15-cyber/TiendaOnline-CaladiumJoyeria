@@ -482,8 +482,12 @@ function renderProducts() {
               }
 
               <div class="product-bottom">
-                <span class="price">${money(product.price)}</span>
-              </div>
+  <span class="price">${money(product.price)}</span>
+
+  <span class="product-payment-discount">
+    10% OFF pagando en efectivo o transferencia
+  </span>
+</div>
 
             </div>
           </article>
