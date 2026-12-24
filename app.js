@@ -136,7 +136,7 @@ function pendingOrderCartItems(order) {
 
 let restoringPendingOrder = false;
 async function restorePendingOrder() {
-  if (!pendingOrder?.orderId || restoringPendingOrder) return;
+  if (!pendingOrder?.orderId || restoringPendingOrder || cancelingPendingOrder) return;
 
   restoringPendingOrder = true;
   const saved = pendingOrder;
@@ -145,6 +145,7 @@ async function restorePendingOrder() {
       `${CHECKOUT_WORKER_URL}/order-status?orderId=${encodeURIComponent(saved.orderId)}`
     );
     const result = await response.json();
+    if (cancelingPendingOrder || pendingOrder?.orderId !== saved.orderId) return;
 
     if (!response.ok) {
       if (response.status === 404 || response.status === 410) {
@@ -197,10 +198,12 @@ async function restorePendingOrder() {
   } catch (error) {
     console.warn("No se pudo consultar el pedido pendiente:", error);
     // Conservamos la reserva local; un fallo de conexión no debe borrar el carrito.
-    cart = pendingOrderCartItems(saved);
-    saveCart();
-    fillCheckoutCustomer(saved.customer || {});
-    renderCart();
+    if (!cancelingPendingOrder && pendingOrder?.orderId === saved.orderId) {
+      cart = pendingOrderCartItems(saved);
+      saveCart();
+      fillCheckoutCustomer(saved.customer || {});
+      renderCart();
+    }
   } finally {
     restoringPendingOrder = false;
   }
@@ -227,6 +230,7 @@ let detailProductId = null;
 let detailProductImages = [];
 let detailProductImageIndex = 0;
 let reservationRefreshTimer = null;
+let cancelingPendingOrder = false;
 
 const $ = id => document.getElementById(id);
 
@@ -943,6 +947,20 @@ function renderCart() {
       }).join("")
     : `<p class="empty-state">Tu carrito está vacío ♡</p>`;
 
+  if (pendingOrder?.orderId) {
+    $("cartItems").innerHTML += `
+      <div class="pending-order-actions" style="margin-top:16px;padding-top:14px;border-top:1px solid #eaded4;">
+        <p style="margin:0 0 10px;color:#76685f;font-size:12px;line-height:1.6;">
+          Tenés una reserva activa. Para agregar o quitar piezas, primero cancelá esta reserva.
+        </p>
+        <button type="button" data-cancel-pending
+          style="width:100%;padding:12px 14px;border:1px solid #c98f80;border-radius:8px;background:#fffaf7;color:#8f5f55;font:500 11px Montserrat,sans-serif;letter-spacing:.3px;cursor:pointer;">
+          Cancelar reserva y modificar carrito
+        </button>
+      </div>
+    `;
+  }
+
   const total = cart.reduce((sum, item) => {
     const product = products.find(p => p.id === item.id);
     return sum + (Number(product?.price) || 0);
@@ -961,7 +979,60 @@ $("productGrid").addEventListener("click", event => {
   }
 });
 
+async function cancelPendingOrder() {
+  if (!pendingOrder?.orderId || cancelingPendingOrder) return;
+  const saved = pendingOrder;
+  const confirmed = confirm("¿Querés cancelar esta reserva? La pieza se liberará y vas a poder agregar o quitar productos del carrito.");
+  if (!confirmed) return;
+
+  cancelingPendingOrder = true;
+  const button = $("cartItems").querySelector("[data-cancel-pending]");
+  if (button) {
+    button.disabled = true;
+    button.textContent = "Cancelando reserva…";
+  }
+
+  try {
+    const response = await fetch(`${CHECKOUT_WORKER_URL}/cancel-order`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ orderId: saved.orderId })
+    });
+    const result = await response.json().catch(() => ({}));
+    if (!response.ok || !result.ok) {
+      throw new Error(result.error || "No se pudo cancelar la reserva. No modificamos tu carrito.");
+    }
+
+    // La reserva ya fue cancelada y liberada en el servidor. Recuperamos sus
+    // piezas como carrito editable y limpiamos el identificador pendiente.
+    clearPendingOrder();
+    cart = pendingOrderCartItems(saved);
+    for (const item of cart) {
+      const product = products.find(product => product.id === item.id);
+      if (product) {
+        product.reservedBy = "";
+        product.reservedUntil = "";
+      }
+    }
+    saveCart();
+    renderCart();
+    showToast("Reserva cancelada. Ya podés modificar tu carrito ♡");
+  } catch (error) {
+    console.error("Error cancelando reserva:", error);
+    showToast(error.message || "No se pudo cancelar la reserva.");
+    renderCart();
+  } finally {
+    cancelingPendingOrder = false;
+  }
+}
+
 $("cartItems").addEventListener("click", event => {
+  const cancelButton = event.target.closest("[data-cancel-pending]");
+  if (cancelButton) {
+    cancelPendingOrder();
+    return;
+  }
+
   const remove = event.target.closest("[data-remove]");
 
   if (!remove) return;
