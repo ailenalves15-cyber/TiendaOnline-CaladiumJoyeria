@@ -449,6 +449,34 @@
 
       <div id="adminPanel" hidden>
 
+        
+        <!-- TRANSFERENCIAS PENDIENTES -->
+        <section class="admin-section" id="pendingTransfersSection">
+
+          <h2>Transferencias pendientes</h2>
+
+          <p class="admin-description">
+            Revisá los pedidos abonados por transferencia y confirmá
+            únicamente cuando hayas verificado que recibiste el dinero.
+          </p>
+
+          <button
+            type="button"
+            id="refreshPendingPayments"
+            class="refresh-pending-button"
+          >
+            Actualizar transferencias
+          </button>
+
+          <div id="pendingPayments">
+            <p class="admin-empty">Cargando transferencias...</p>
+          </div>
+
+        </section>
+
+        <div class="admin-divider"></div>
+
+
         <!-- ADMINISTRAR FLORES -->
         <section class="admin-section">
 
