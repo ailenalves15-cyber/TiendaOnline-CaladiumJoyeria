@@ -11,7 +11,7 @@
 
   <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;1,400;1,500;1,600&family=Montserrat:wght@300;400;500&display=swap" rel="stylesheet">
 
-  <link rel="stylesheet" href="styles.css?v=19">
+  <link rel="stylesheet" href="styles.css">
 </head>
 
 <body>
@@ -338,7 +338,6 @@
       </button>
 
       <small>El envío se coordina directamente con CALADIUM.</small>
-      <p class="cart-reservation-note">Agregar una pieza al carrito no garantiza su disponibilidad. La reserva se realiza al iniciar el proceso de pago.</p>
 
     </div>
   </aside>
@@ -378,7 +377,7 @@
           <p><span>Alias</span><strong id="transferAlias">caladium.joyeria</strong></p>
           <p><span>Titular</span><strong>Ailen Florencia Alves</strong></p>
           <button class="copy-alias-button" id="copyTransferAlias" type="button">Copiar alias</button>
-          <small>Tu pieza quedará reservada durante 30 minutos al iniciar el pago. Una vez realizada la transferencia, enviá el comprobante por WhatsApp. La compra se confirma cuando CALADIUM verifica el ingreso del dinero.</small>
+          <small>Una vez realizada la transferencia, avisame por WhatsApp y coordinamos el envío.</small>
         </div>
         <div class="checkout-shipping-note">El envío no está incluido. Lo coordinamos directamente por WhatsApp y se abona por separado.</div>
         <button class="checkout-submit" id="confirmCheckout" type="submit">Continuar con Mercado Pago</button>
@@ -407,7 +406,6 @@
         <p class="product-detail-price" id="detailProductPrice"></p>
         <p class="product-detail-description" id="detailProductDescription"></p>
         <span class="product-detail-status" id="detailProductStatus"></span>
-        <p class="detail-reservation-message" id="detailReservationMessage" hidden></p>
         <div class="product-detail-actions" id="detailProductActions">
           <span class="unique-piece-note">Pieza única · 1 unidad</span>
           <button class="detail-add-button" id="detailAddToCart" type="button">Agregar al carrito</button>
@@ -546,7 +544,7 @@
                 accept="image/jpeg,image/png,image/webp"
                 multiple
               >
-              <small id="productImageName">Podés agregar fotos de a una o varias veces; se van acumulando.</small>
+              <small id="productImageName">Podés seleccionar varias fotos. Las nuevas se suman a las existentes.</small>
             </label>
 
             <label>
@@ -572,15 +570,6 @@
 
         </section>
 
-        <div class="admin-divider"></div>
-
-        <section class="admin-section" id="pendingPaymentsSection">
-          <h2>Pagos pendientes</h2>
-          <p class="admin-description">Revisá los comprobantes que te envían por transferencia. Confirmá únicamente cuando hayas verificado el ingreso del dinero en tu cuenta.</p>
-          <div id="pendingPayments"><p class="admin-empty">Las transferencias pendientes aparecerán acá.</p></div>
-          <button type="button" id="refreshPendingPayments" class="refresh-pending-button">Actualizar pagos pendientes</button>
-        </section>
-
         <button id="logout" type="button">Cerrar sesión</button>
 
       </div>
@@ -589,7 +578,7 @@
 
   <div id="toast" role="status" aria-live="polite"></div>
 
-  <script type="module" src="app.js?v=19"></script>
+  <script type="module" src="app.js?v=17"></script>
 
 </body>
 </html>
