@@ -103,7 +103,108 @@ function loadData(key, fallback) {
 
 let products = [];
 let flowers = [];
+let catalogLoaded = false;
 let cart = loadData("caladium_cart", []);
+let pendingOrder = loadData("caladium_pending_order", null);
+
+function savePendingOrder(order) {
+  pendingOrder = order;
+  if (order) {
+    localStorage.setItem("caladium_pending_order", JSON.stringify(order));
+  } else {
+    localStorage.removeItem("caladium_pending_order");
+  }
+}
+
+function clearPendingOrder() {
+  savePendingOrder(null);
+}
+
+function fillCheckoutCustomer(customer = {}) {
+  if (customer.name) $("buyerName").value = customer.name;
+  if (customer.email) $("buyerEmail").value = customer.email;
+  if (customer.phone) $("buyerPhone").value = customer.phone;
+  if (customer.locality) $("buyerLocality").value = customer.locality;
+  if (customer.province) $("buyerProvince").value = customer.province;
+}
+
+function pendingOrderCartItems(order) {
+  return (order?.items || [])
+    .filter(item => item?.id)
+    .map(item => ({ id: String(item.id), quantity: 1 }));
+}
+
+let restoringPendingOrder = false;
+async function restorePendingOrder() {
+  if (!pendingOrder?.orderId || restoringPendingOrder) return;
+
+  restoringPendingOrder = true;
+  const saved = pendingOrder;
+  try {
+    const response = await fetch(
+      `${CHECKOUT_WORKER_URL}/order-status?orderId=${encodeURIComponent(saved.orderId)}`
+    );
+    const result = await response.json();
+
+    if (!response.ok) {
+      if (response.status === 404 || response.status === 410) {
+        clearPendingOrder();
+        cart = [];
+        saveCart();
+        renderCart();
+        showToast("La reserva anterior venció. Podés volver a elegir tu pieza.");
+      }
+      return;
+    }
+
+    if (["pending", "awaiting_transfer", "transfer_reported"].includes(result.status)) {
+      pendingOrder = { ...saved, ...result };
+      savePendingOrder(pendingOrder);
+      cart = pendingOrderCartItems(pendingOrder);
+      saveCart();
+      fillCheckoutCustomer(result.customer || saved.customer || {});
+      const savedMethod = document.querySelector(`input[name="checkoutPayment"][value="${result.paymentMethod}"]`);
+      if (savedMethod) savedMethod.checked = true;
+      if (typeof updateCheckoutPaymentUI === "function") updateCheckoutPaymentUI();
+      renderCart();
+      showToast("Tenés una compra pendiente. Podés continuar o cambiar el medio de pago.");
+      return;
+    }
+
+    if (result.status === "processing_payment") {
+      pendingOrder = { ...saved, status: "processing_payment" };
+      savePendingOrder(pendingOrder);
+      showToast("Mercado Pago está procesando tu pago. Estamos verificándolo.");
+      return;
+    }
+
+    if (result.status === "paid") {
+      clearPendingOrder();
+      cart = [];
+      saveCart();
+      renderCart();
+      showToast("¡Tu compra está confirmada! Gracias por elegir CALADIUM.");
+      return;
+    }
+
+    if (["expired", "cancelled", "failed"].includes(result.status)) {
+      clearPendingOrder();
+      cart = [];
+      saveCart();
+      renderCart();
+      showToast("La reserva anterior finalizó. Podés volver a elegir tu pieza.");
+    }
+  } catch (error) {
+    console.warn("No se pudo consultar el pedido pendiente:", error);
+    // Conservamos la reserva local; un fallo de conexión no debe borrar el carrito.
+    cart = pendingOrderCartItems(saved);
+    saveCart();
+    fillCheckoutCustomer(saved.customer || {});
+    renderCart();
+  } finally {
+    restoringPendingOrder = false;
+  }
+}
 
 cart = [
   ...new Map(
@@ -113,6 +214,12 @@ cart = [
     ])
   ).values()
 ];
+
+// Si la tienda se abrió desde Mercado Pago, recuperamos el producto del pedido
+// pendiente incluso antes de que termine la consulta al servidor.
+if (pendingOrder?.orderId && !cart.length) {
+  cart = pendingOrderCartItems(pendingOrder);
+}
 
 let activeFilter = "Todos";
 let currentUser = null;
@@ -232,6 +339,7 @@ function startCatalogListeners() {
       id: item.id,
       ...item.data()
     }));
+    catalogLoaded = true;
 
     renderProducts();
     renderCart();
@@ -756,6 +864,11 @@ document.addEventListener("keydown", event => {
 /* CARRITO */
 
 function addToCart(id) {
+  if (pendingOrder?.orderId) {
+    notify("Tenés una compra pendiente. Abrí el carrito para continuarla o cambiar el medio de pago.");
+    return;
+  }
+
   const product = products.find(item => item.id === id);
 
   if (!product || !product.available) {
@@ -782,6 +895,16 @@ function addToCart(id) {
 }
 
 function renderCart() {
+  if (!catalogLoaded) {
+    $("cartCount").textContent = cart.length;
+    $("cartItems").innerHTML = cart.length
+      ? '<p class="empty-state">Cargando tus piezas…</p>'
+      : '<p class="empty-state">Tu carrito está vacío ♡</p>';
+    $("cartTotal").textContent = money(0);
+    saveCart();
+    return;
+  }
+
   cart = cart
     .filter(item => products.some(product => product.id === item.id))
     .map(item => ({ id: item.id, quantity: 1 }));
@@ -842,6 +965,10 @@ $("cartItems").addEventListener("click", event => {
   const remove = event.target.closest("[data-remove]");
 
   if (!remove) return;
+  if (pendingOrder?.orderId) {
+    notify("Esta pieza forma parte de una reserva pendiente. Podés cambiar el medio de pago desde el checkout.");
+    return;
+  }
 
   cart = cart.filter(item => item.id !== remove.dataset.remove);
 
@@ -939,7 +1066,6 @@ $("checkoutForm").addEventListener("submit", async event => {
   )?.value;
 
   const items = getCheckoutProducts();
-
   if (!items.length) {
     showToast("No se encontraron los productos del carrito.");
     return;
@@ -952,13 +1078,91 @@ $("checkoutForm").addEventListener("submit", async event => {
 
   const button = $("confirmCheckout");
   button.disabled = true;
-  // Abrimos la pestaña de WhatsApp durante el clic para evitar que el navegador
-  // bloquee la apertura después de completar las llamadas al servidor.
   const transferWindow = paymentMethod === "transferencia"
     ? window.open("about:blank", "_blank")
     : null;
 
   try {
+    // Si ya existe una reserva activa, cambiamos el medio de pago de ESA MISMA
+    // orden. No creamos una segunda reserva ni duplicamos el pedido.
+    if (pendingOrder?.orderId) {
+      const response = await fetch(`${CHECKOUT_WORKER_URL}/switch-payment-method`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          orderId: pendingOrder.orderId,
+          paymentMethod
+        })
+      });
+      const result = await response.json();
+      if (!response.ok) {
+        throw new Error(result.error || "No se pudo actualizar el medio de pago.");
+      }
+
+      pendingOrder = { ...pendingOrder, ...result };
+      savePendingOrder(pendingOrder);
+      fillCheckoutCustomer(result.customer || pendingOrder.customer || customer);
+
+      if (paymentMethod === "mercadopago") {
+        if (!result.checkoutUrl) throw new Error("No recibimos el enlace de Mercado Pago. Intentá nuevamente.");
+        window.location.href = result.checkoutUrl;
+        return;
+      }
+
+      const transferItems = result.items || pendingOrder.items || items.map(product => ({
+        id: product.id,
+        title: product.name,
+        unit_price: String(product.price),
+        quantity: 1
+      }));
+      const transferCustomer = result.customer || pendingOrder.customer || customer;
+      const transferTotal = Number(result.total || pendingOrder.total || subtotal);
+      const productLines = transferItems.map(item =>
+        `• ${item.title || "Joya CALADIUM"} - ${formatPrice(item.unit_price)}`
+      ).join("\n");
+      const message = [
+        "¡Hola! Quiero continuar mi compra en CALADIUM y elegí transferencia.",
+        "",
+        `Número de reserva: ${result.orderId || pendingOrder.orderId}`,
+        `Nombre: ${transferCustomer.name || ""}`,
+        `Email: ${transferCustomer.email || ""}`,
+        `Teléfono: ${transferCustomer.phone || ""}`,
+        `Localidad: ${transferCustomer.locality || ""}`,
+        `Provincia: ${transferCustomer.province || ""}`,
+        "",
+        "Productos:",
+        productLines,
+        "",
+        `Total de las joyas: ${formatPrice(transferTotal)}`,
+        `Alias: ${TRANSFER_ALIAS}`,
+        "Titular: Ailen Florencia Alves",
+        "",
+        "Voy a enviarte el comprobante por este medio. Entiendo que la compra queda confirmada cuando CALADIUM verifique la transferencia."
+      ].join("\n");
+      const whatsappUrl = `https://wa.me/${WHATSAPP_NUMBER}?text=${encodeURIComponent(message)}`;
+
+      try {
+        await fetch(`${CHECKOUT_WORKER_URL}/notify-transfer`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ orderId: result.orderId || pendingOrder.orderId })
+        });
+      } catch (notifyError) {
+        console.warn("No se pudo registrar el aviso de WhatsApp:", notifyError);
+      }
+
+      cart = [];
+      renderCart();
+      closeCheckout();
+      showToast("Tu misma reserva quedó configurada para transferencia ♡");
+      if (transferWindow && !transferWindow.closed) {
+        transferWindow.location.href = whatsappUrl;
+      } else {
+        window.location.href = whatsappUrl;
+      }
+      return;
+    }
+
     if (paymentMethod === "transferencia") {
       const response = await fetch(`${CHECKOUT_WORKER_URL}/create-transfer-order`, {
         method: "POST",
@@ -972,6 +1176,22 @@ $("checkoutForm").addEventListener("submit", async event => {
       if (!response.ok || !result.orderId) {
         throw new Error(result.error || "No se pudo reservar tu pieza. Intentá nuevamente.");
       }
+
+      pendingOrder = {
+        orderId: result.orderId,
+        paymentMethod: "transferencia",
+        status: "awaiting_transfer",
+        expiresAt: result.expiresAt,
+        total: result.total,
+        customer,
+        items: result.items || items.map(product => ({
+          id: product.id,
+          title: product.name,
+          unit_price: String(product.price),
+          quantity: 1
+        }))
+      };
+      savePendingOrder(pendingOrder);
 
       const productLines = items.map(product =>
         `• ${product.name} - ${formatPrice(product.price)}`
@@ -995,17 +1215,13 @@ $("checkoutForm").addEventListener("submit", async event => {
         "",
         "Voy a enviarte el comprobante por este medio. Entiendo que la compra queda confirmada cuando CALADIUM verifique la transferencia."
       ].join("\n");
-
       const whatsappUrl = `https://wa.me/${WHATSAPP_NUMBER}?text=${encodeURIComponent(message)}`;
 
-      // La reserva ya fue creada por el servidor: vaciamos el carrito antes
-      // de abrir WhatsApp para evitar que el pedido siga apareciendo pendiente.
       cart = [];
       renderCart();
       closeCheckout();
       showToast("Tu pieza quedó reservada durante 30 minutos ♡");
 
-      // Registramos el aviso de transferencia. Esto no confirma el pago.
       try {
         await fetch(`${CHECKOUT_WORKER_URL}/notify-transfer`, {
           method: "POST",
@@ -1016,9 +1232,6 @@ $("checkoutForm").addEventListener("submit", async event => {
         console.warn("No se pudo registrar el aviso de WhatsApp:", notifyError);
       }
 
-      // Si el navegador permitió abrir una pestaña durante el clic, usamos
-      // esa pestaña. Si bloqueó la ventana emergente, abrimos WhatsApp en la
-      // pestaña actual para que el cliente no se quede sin poder avisarnos.
       if (transferWindow && !transferWindow.closed) {
         transferWindow.location.href = whatsappUrl;
       } else {
@@ -1036,11 +1249,31 @@ $("checkoutForm").addEventListener("submit", async event => {
           items: items.map(product => ({ id: product.id, quantity: 1 }))
         })
       });
-
       const result = await response.json();
       if (!response.ok || !result.checkoutUrl) {
         throw new Error(result.error || "No se pudo iniciar el pago con Mercado Pago.");
       }
+
+      pendingOrder = {
+        orderId: result.orderId,
+        paymentMethod: "mercadopago",
+        status: "pending",
+        checkoutUrl: result.checkoutUrl,
+        expiresAt: result.expiresAt,
+        total: result.total,
+        customer,
+        items: result.items || items.map(product => ({
+          id: product.id,
+          title: product.name,
+          unit_price: String(product.price),
+          quantity: 1
+        }))
+      };
+      savePendingOrder(pendingOrder);
+      // Guardamos la orden antes de salir a Mercado Pago y dejamos que la tienda
+      // la recupere al volver, incluso si Firestore tarda en cargar.
+      cart = [];
+      renderCart();
       window.location.href = result.checkoutUrl;
       return;
     }
@@ -1054,7 +1287,6 @@ $("checkoutForm").addEventListener("submit", async event => {
     button.disabled = false;
   }
 });
-
 
 // ==========================================
 // ADMINISTRACIÓN
@@ -1631,6 +1863,7 @@ renderCart();
 // Actualiza las etiquetas de reserva aunque la página permanezca abierta.
 setInterval(() => {
   renderProducts();
+  if (pendingOrder?.status === "processing_payment") restorePendingOrder();
   if (detailProductId) {
     const currentProduct = products.find(item => item.id === detailProductId);
     if (currentProduct) updateProductDetail(currentProduct);
@@ -1639,7 +1872,15 @@ setInterval(() => {
 
 // Importa el catálogo local anterior si Firestore todavía está vacío y luego
 // mantiene productos y flores sincronizados en tiempo real.
-migrateLocalCatalogIfNeeded().finally(() => startCatalogListeners());
+migrateLocalCatalogIfNeeded().finally(() => {
+  startCatalogListeners();
+  restorePendingOrder();
+});
+
+// Volver desde Mercado Pago o WhatsApp puede restaurar la página desde memoria
+// (bfcache), sin recargarla. Recuperamos entonces el mismo pedido pendiente.
+window.addEventListener("pageshow", () => restorePendingOrder());
+window.addEventListener("focus", () => restorePendingOrder());
 
 if (window.location.search.includes("pago=success")) {
   showToast("Estamos verificando tu pago. Te confirmaremos cuando se acredite.");
