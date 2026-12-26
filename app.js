@@ -568,6 +568,7 @@ function getProductCollection(product) {
   return match ? match[1].trim() : "";
 }
 
+
 function renderProducts() {
   const visible = products.filter(product =>
     activeFilter === "Todos" ||
@@ -579,6 +580,16 @@ function renderProducts() {
         const productImages = getProductImages(product);
         const firstImage = productImages[0];
         const collection = getProductCollection(product);
+
+        const temporarilyReserved = isProductTemporarilyReserved(product);
+
+        const availabilityClass = temporarilyReserved
+          ? "reserved"
+          : product.available
+            ? "available"
+            : "unavailable";
+
+        const availabilityText = productAvailabilityLabel(product);
 
         return `
           <article class="product-card">
@@ -595,7 +606,6 @@ function renderProducts() {
               }
 
               <span class="product-view-label">Ver producto</span>
-              ${isProductTemporarilyReserved(product) ? '<span class="product-reserved-badge">Temporalmente reservada</span>' : ''}
 
             </button>
 
@@ -610,12 +620,20 @@ function renderProducts() {
               }
 
               <div class="product-bottom">
-  <span class="price">${money(product.price)}</span>
 
-  <span class="product-payment-discount">
-    10% OFF pagando en efectivo o transferencia
-  </span>
-</div>
+                <div class="product-price-status">
+                  <span class="price">${money(product.price)}</span>
+
+                  <span class="product-availability ${availabilityClass}">
+                    ${availabilityText}
+                  </span>
+                </div>
+
+                <span class="product-payment-discount">
+                  10% OFF pagando en efectivo o transferencia
+                </span>
+
+              </div>
 
             </div>
           </article>
