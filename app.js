@@ -345,7 +345,8 @@ function startCatalogListeners() {
     }));
     catalogLoaded = true;
 
-    renderProducts();
+updateCollectionOptions();
+renderProducts();
     renderCart();
 
     if (currentUser?.uid === ADMIN_UID) {
@@ -2009,22 +2010,32 @@ document.querySelectorAll("#navigation > a").forEach(link => {
 $("searchButton").addEventListener("click", () => {
   const term = prompt("¿Qué joya o flor estás buscando?");
   if (term === null || !term.trim()) return;
+
   const query = term.trim().toLocaleLowerCase("es");
+
   const product = products.find(item =>
-    `${item.name || ""} ${item.category || ""} ${item.description || ""}`.toLocaleLowerCase("es").includes(query)
+    `${item.name || ""} ${item.category || ""} ${item.description || ""}`
+      .toLocaleLowerCase("es")
+      .includes(query)
   );
+
   if (product) {
     filterProducts(product.category || "Todos");
     openProductDetail(product.id);
     return;
   }
+
   const flower = flowers.find(item =>
-    `${item.name || ""} ${item.description || ""}`.toLocaleLowerCase("es").includes(query)
+    `${item.name || ""} ${item.description || ""}`
+      .toLocaleLowerCase("es")
+      .includes(query)
   );
+
   if (flower) {
     $("flores").scrollIntoView({ behavior: "smooth" });
     return;
   }
+
   notify("No encontramos coincidencias. Probá con otro nombre.");
 });
 
