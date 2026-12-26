@@ -2500,3 +2500,48 @@ body.caladium-zoom-open {
   color: #806f65;
   font: 11px/1.65 Montserrat, sans-serif;
 }
+
+
+/* ESTADO DE DISPONIBILIDAD EN LAS TARJETAS DEL CATÁLOGO */
+
+.product-price-status {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 7px;
+  width: 100%;
+}
+
+.product-availability {
+  display: inline-block;
+  padding: 5px 9px;
+  border-radius: 20px;
+  font: 9px Montserrat, sans-serif;
+  letter-spacing: .2px;
+  white-space: nowrap;
+}
+
+.product-availability.available {
+  background: #edf3e9;
+  color: #667d5d;
+}
+
+.product-availability.unavailable {
+  background: #f5e9e6;
+  color: #a16f63;
+}
+
+.product-availability.reserved {
+  background: #f7f0e3;
+  color: #a17c43;
+}
+
+@media (max-width: 760px) {
+  .product-price-status {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 7px;
+  }
+}
+
