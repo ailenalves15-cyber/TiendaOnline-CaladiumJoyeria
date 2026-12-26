@@ -205,13 +205,43 @@
         <span></span>
       </div>
 
-      <div class="filters">
-        <button class="selected" data-filter="Todos" type="button">Todas</button>
-        <button data-filter="Collares" type="button">Collares</button>
-        <button data-filter="Aros" type="button">Aros</button>
-        <button data-filter="Pulseras" type="button">Pulseras</button>
-        <button data-filter="Anillos" type="button">Anillos</button>
-      </div>
+      <div class="catalog-filters">
+  <div class="filters">
+    <button class="selected" data-filter="Todos" type="button">Todas</button>
+    <button data-filter="Collares" type="button">Collares</button>
+    <button data-filter="Aros" type="button">Aros</button>
+    <button data-filter="Pulseras" type="button">Pulseras</button>
+    <button data-filter="Anillos" type="button">Anillos</button>
+  </div>
+
+  <div class="advanced-filters">
+    <input
+      type="search"
+      id="catalogSearch"
+      placeholder="Buscar una joya..."
+      aria-label="Buscar productos"
+    >
+
+    <select id="availabilityFilter" aria-label="Filtrar por disponibilidad">
+      <option value="Todos">Todas las disponibilidades</option>
+      <option value="Disponible">Disponibles</option>
+      <option value="No disponible">No disponibles</option>
+      <option value="Temporalmente reservada">Temporalmente reservadas</option>
+    </select>
+
+    <select id="collectionFilter" aria-label="Filtrar por colección">
+      <option value="Todas">Todas las colecciones</option>
+    </select>
+
+    <select id="priceSort" aria-label="Ordenar por precio">
+      <option value="default">Ordenar por precio</option>
+      <option value="asc">Menor a mayor</option>
+      <option value="desc">Mayor a menor</option>
+    </select>
+
+    <button id="clearFilters" type="button">Limpiar filtros</button>
+  </div>
+</div>
 
       <div class="product-grid" id="productGrid"></div>
 
