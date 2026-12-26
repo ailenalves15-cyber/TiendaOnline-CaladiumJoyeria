@@ -555,33 +555,119 @@ $("flowerGrid").addEventListener("click", event => {
   sendWhatsApp(message);
 });
 
-/* PRODUCTOS */
-
+/* PRODUCTOS Y FILTROS AVANZADOS */
 
 function getProductCollection(product) {
   const description = String(product.description || "").trim();
 
   const match = description.match(
-    /^(COLECCI[ÓO]N\s+[A-ZÁÉÍÓÚÜÑ]+(?:\s+[A-ZÁÉÍÓÚÜÑ]+)*)(?=\s+[A-ZÁÉÍÓÚÜÑ]*[a-záéíóúüñ])/ 
+    /^(COLECCI[ÓO]N\s+[A-ZÁÉÍÓÚÜÑ]+(?:\s+[A-ZÁÉÍÓÚÜÑ]+)*)(?=\s+[A-ZÁÉÍÓÚÜÑ]*[a-záéíóúüñ])/
   );
 
   return match ? match[1].trim() : "";
 }
 
+let activeAvailability = "Todos";
+let activeCollection = "Todas";
+let activeSearch = "";
+let activePriceSort = "default";
+
+function updateCollectionOptions() {
+  const select = $("collectionFilter");
+  if (!select) return;
+
+  const previousValue = select.value || activeCollection;
+
+  const collections = [...new Set(
+    products
+      .map(product => getProductCollection(product))
+      .filter(Boolean)
+  )].sort((a, b) => a.localeCompare(b, "es"));
+
+  select.innerHTML = `
+    <option value="Todas">Todas las colecciones</option>
+    ${collections.map(collection => `
+      <option value="${safe(collection)}">${safe(collection)}</option>
+    `).join("")}
+  `;
+
+  if (collections.includes(previousValue)) {
+    select.value = previousValue;
+    activeCollection = previousValue;
+  } else {
+    select.value = "Todas";
+    activeCollection = "Todas";
+  }
+}
+
+function getFilteredProducts() {
+  let result = [...products];
+
+  // Filtro por categoría
+  if (activeFilter !== "Todos") {
+    result = result.filter(product =>
+      product.category === activeFilter
+    );
+  }
+
+  // Filtro por disponibilidad
+  if (activeAvailability !== "Todos") {
+    result = result.filter(product =>
+      productAvailabilityLabel(product) === activeAvailability
+    );
+  }
+
+  // Filtro por colección
+  if (activeCollection !== "Todas") {
+    result = result.filter(product =>
+      getProductCollection(product) === activeCollection
+    );
+  }
+
+  // Búsqueda por nombre, categoría, descripción o colección
+  if (activeSearch) {
+    const query = activeSearch.toLocaleLowerCase("es");
+
+    result = result.filter(product => {
+      const searchableText = [
+        product.name,
+        product.category,
+        product.description,
+        getProductCollection(product)
+      ].join(" ").toLocaleLowerCase("es");
+
+      return searchableText.includes(query);
+    });
+  }
+
+  // Orden por precio
+  if (activePriceSort === "asc") {
+    result.sort((a, b) =>
+      Number(a.price || 0) - Number(b.price || 0)
+    );
+  } else if (activePriceSort === "desc") {
+    result.sort((a, b) =>
+      Number(b.price || 0) - Number(a.price || 0)
+    );
+  }
+
+  return result;
+}
 
 function renderProducts() {
-  const visible = products.filter(product =>
-    activeFilter === "Todos" ||
-    product.category === activeFilter
-  );
+  const grid = $("productGrid");
+  if (!grid) return;
 
-  $("productGrid").innerHTML = visible.length
+  const visible = getFilteredProducts();
+
+  grid.innerHTML = visible.length
     ? visible.map(product => {
         const productImages = getProductImages(product);
         const firstImage = productImages[0];
         const collection = getProductCollection(product);
 
-        const temporarilyReserved = isProductTemporarilyReserved(product);
+        const temporarilyReserved =
+          isProductTemporarilyReserved(product);
 
         const availabilityClass = temporarilyReserved
           ? "reserved"
@@ -589,7 +675,8 @@ function renderProducts() {
             ? "available"
             : "unavailable";
 
-        const availabilityText = productAvailabilityLabel(product);
+        const availabilityText =
+          productAvailabilityLabel(product);
 
         return `
           <article class="product-card">
@@ -639,7 +726,7 @@ function renderProducts() {
           </article>
         `;
       }).join("")
-    : `<p class="empty-state">Próximamente nuevas piezas de esta colección.</p>`;
+    : `<p class="empty-state">No encontramos piezas con esos filtros.</p>`;
 
   $("productsTitle").textContent =
     activeFilter === "Todos"
@@ -647,10 +734,9 @@ function renderProducts() {
       : activeFilter;
 }
 
-
 /* FILTROS */
 
-function filterProducts(category) {
+function filterProducts(category, scroll = true) {
   activeFilter = category;
 
   document.querySelectorAll("[data-filter]").forEach(button => {
@@ -662,15 +748,64 @@ function filterProducts(category) {
 
   renderProducts();
 
-  $("productos").scrollIntoView({
-    behavior: "smooth"
-  });
+  if (scroll) {
+    $("productos").scrollIntoView({
+      behavior: "smooth"
+    });
+  }
 }
 
 document.querySelectorAll("[data-filter]").forEach(button => {
   button.addEventListener("click", () => {
     filterProducts(button.dataset.filter);
   });
+});
+
+// Búsqueda
+$("catalogSearch")?.addEventListener("input", event => {
+  activeSearch = event.target.value.trim();
+  renderProducts();
+});
+
+// Disponibilidad
+$("availabilityFilter")?.addEventListener("change", event => {
+  activeAvailability = event.target.value;
+  renderProducts();
+});
+
+// Colección
+$("collectionFilter")?.addEventListener("change", event => {
+  activeCollection = event.target.value;
+  renderProducts();
+});
+
+// Orden de precios
+$("priceSort")?.addEventListener("change", event => {
+  activePriceSort = event.target.value;
+  renderProducts();
+});
+
+// Limpiar todos los filtros
+$("clearFilters")?.addEventListener("click", () => {
+  activeFilter = "Todos";
+  activeAvailability = "Todos";
+  activeCollection = "Todas";
+  activeSearch = "";
+  activePriceSort = "default";
+
+  $("catalogSearch").value = "";
+  $("availabilityFilter").value = "Todos";
+  $("collectionFilter").value = "Todas";
+  $("priceSort").value = "default";
+
+  document.querySelectorAll("[data-filter]").forEach(button => {
+    button.classList.toggle(
+      "selected",
+      button.dataset.filter === "Todos"
+    );
+  });
+
+  renderProducts();
 });
 
 /* VISTA DE DETALLE: GALERÍA DE FOTOGRAFÍAS */
