@@ -1579,6 +1579,51 @@ $("logout").addEventListener("click", async () => {
   closeAdmin();
 });
 
+// Botón para cerrar el panel sin cerrar la sesión.
+const adminFooterActions = document.createElement("div");
+adminFooterActions.className = "admin-footer-actions";
+
+const closeAdminPanelButton = document.createElement("button");
+closeAdminPanelButton.type = "button";
+closeAdminPanelButton.id = "closeAdminPanel";
+closeAdminPanelButton.textContent = "Cerrar";
+closeAdminPanelButton.addEventListener("click", closeAdmin);
+
+const logoutButton = $("logout");
+logoutButton.parentNode.insertBefore(adminFooterActions, logoutButton);
+adminFooterActions.append(logoutButton, closeAdminPanelButton);
+
+const adminEnhancementStyles = document.createElement("style");
+adminEnhancementStyles.textContent = `
+  .admin-footer-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    justify-content: flex-end;
+    align-items: center;
+    margin-top: 22px;
+  }
+
+  .admin-footer-actions button {
+    min-height: 42px;
+    padding: 10px 18px;
+    border: 1px solid #d8c7b9;
+    border-radius: 6px;
+    background: #fbf3eb;
+    color: #59483e;
+    font: inherit;
+    cursor: pointer;
+  }
+
+  .admin-footer-actions #closeAdminPanel {
+    background: #6f806b;
+    border-color: #6f806b;
+    color: #fff;
+  }
+`;
+
+document.head.appendChild(adminEnhancementStyles);
+
 onAuthStateChanged(auth, user => {
   if (user?.uid === ADMIN_UID && $("adminModal").classList.contains("active")) {
     showAdminPanel();
@@ -1674,46 +1719,195 @@ $("pendingPayments")?.addEventListener("click", async event => {
 // FORMULARIO DE PRODUCTOS
 // ==========================================
 
-// Archivos nuevos seleccionados para el producto actual.
-// Se acumulan aunque se abra el selector varias veces.
 let selectedProductFiles = [];
+let removedExistingProductImages = [];
+const productFilePreviewUrls = new WeakMap();
 
-function updateProductImageMessage() {
+const productImagePreview = document.createElement("div");
+productImagePreview.id = "productImagePreview";
+productImagePreview.className = "product-image-preview";
+$("productImageName").insertAdjacentElement("afterend", productImagePreview);
+
+// Estilos de la galería de fotografías.
+const productPreviewStyles = document.createElement("style");
+
+productPreviewStyles.textContent = `
+  .product-image-preview {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(105px, 1fr));
+    gap: 12px;
+    margin: 14px 0 20px;
+  }
+
+  .product-preview-item {
+    position: relative;
+    aspect-ratio: 1 / 1;
+    border-radius: 9px;
+    overflow: hidden;
+    background: #f4eee8;
+    border: 1px solid #e8ddd3;
+  }
+
+  .product-preview-item img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+  }
+
+  .product-preview-item button {
+    position: absolute;
+    top: 5px;
+    right: 5px;
+    width: 27px;
+    height: 27px;
+    border: none;
+    border-radius: 50%;
+    background: rgba(70, 50, 43, .85);
+    color: white;
+    font-size: 19px;
+    line-height: 1;
+    cursor: pointer;
+  }
+
+  .product-preview-item small {
+    position: absolute;
+    bottom: 0;
+    left: 0;
+    right: 0;
+    padding: 5px;
+    background: rgba(0, 0, 0, .55);
+    color: white;
+    font-size: 10px;
+    text-align: center;
+  }
+`;
+
+document.head.appendChild(productPreviewStyles);
+
+function getCurrentProductImages() {
   const existing = products.find(
     product => product.id === $("productId").value
   );
-  const existingCount = getProductImages(existing).length;
+
+  return getProductImages(existing).filter(
+    url => !removedExistingProductImages.includes(url)
+  );
+}
+
+function updateProductImageMessage() {
+  const existingCount = getCurrentProductImages().length;
   const newCount = selectedProductFiles.length;
 
   if (newCount && existingCount) {
     $("productImageName").textContent =
-      `${newCount} foto(s) nueva(s) seleccionada(s). Se conservarán las ${existingCount} actuales.`;
+      `${newCount} foto(s) nueva(s) seleccionada(s). ${existingCount} foto(s) actual(es).`;
   } else if (newCount) {
     $("productImageName").textContent =
       `${newCount} foto(s) nueva(s) seleccionada(s).`;
   } else if (existingCount) {
     $("productImageName").textContent =
-      `El producto conserva ${existingCount} fotografía(s). Podés agregar más.`;
+      `${existingCount} fotografía(s) del producto.`;
   } else {
     $("productImageName").textContent =
       "Podés agregar fotografías de a una o varias veces.";
   }
+
+  renderProductImagePreview();
 }
+
+function renderProductImagePreview() {
+  const existingImages = getCurrentProductImages();
+
+  const savedHTML = existingImages.map((url, index) => `
+    <div class="product-preview-item">
+      <img src="${escapeHTML(url)}" alt="Fotografía actual ${index + 1}">
+      <button type="button"
+        data-remove-existing-image="${index}"
+        aria-label="Quitar fotografía">×</button>
+      <small>Foto actual</small>
+    </div>
+  `).join("");
+
+  const newHTML = selectedProductFiles.map((file, index) => {
+    let previewUrl = productFilePreviewUrls.get(file);
+
+    if (!previewUrl) {
+      previewUrl = URL.createObjectURL(file);
+      productFilePreviewUrls.set(file, previewUrl);
+    }
+
+    return `
+      <div class="product-preview-item">
+        <img src="${previewUrl}" alt="${escapeHTML(file.name)}">
+        <button type="button"
+          data-remove-new-image="${index}"
+          aria-label="Quitar fotografía">×</button>
+        <small>Foto nueva</small>
+      </div>
+    `;
+  }).join("");
+
+  productImagePreview.innerHTML = savedHTML + newHTML;
+}
+
+// Quitar fotografías actuales o nuevas.
+productImagePreview.addEventListener("click", event => {
+  const removeExisting = event.target.closest("[data-remove-existing-image]");
+  const removeNew = event.target.closest("[data-remove-new-image]");
+
+  if (removeExisting) {
+    const index = Number(removeExisting.dataset.removeExistingImage);
+    const images = getCurrentProductImages();
+    const url = images[index];
+
+    if (url) {
+      removedExistingProductImages.push(url);
+      updateProductImageMessage();
+    }
+
+    return;
+  }
+
+  if (removeNew) {
+    const index = Number(removeNew.dataset.removeNewImage);
+    const file = selectedProductFiles[index];
+
+    if (file) {
+      const previewUrl = productFilePreviewUrls.get(file);
+
+      if (previewUrl) {
+        URL.revokeObjectURL(previewUrl);
+      }
+
+      selectedProductFiles.splice(index, 1);
+      updateProductImageMessage();
+    }
+  }
+});
 
 function clearProductForm() {
   $("productForm").reset();
   $("productId").value = "";
+
+  selectedProductFiles.forEach(file => {
+    const previewUrl = productFilePreviewUrls.get(file);
+    if (previewUrl) URL.revokeObjectURL(previewUrl);
+  });
+
   selectedProductFiles = [];
+  removedExistingProductImages = [];
   $("productImages").value = "";
+
   updateProductImageMessage();
 }
 
 $("clearForm").addEventListener("click", clearProductForm);
 
+// Acumular fotografías nuevas aunque se abra el selector varias veces.
 $("productImages").addEventListener("change", event => {
   const newFiles = [...event.target.files];
 
-  // Evitamos duplicar un mismo archivo si se lo vuelve a seleccionar.
   for (const file of newFiles) {
     const alreadyAdded = selectedProductFiles.some(existing =>
       existing.name === file.name &&
@@ -1721,10 +1915,11 @@ $("productImages").addEventListener("change", event => {
       existing.lastModified === file.lastModified
     );
 
-    if (!alreadyAdded) selectedProductFiles.push(file);
+    if (!alreadyAdded) {
+      selectedProductFiles.push(file);
+    }
   }
 
-  // Vaciar el input permite volver a elegir archivos sin borrar los anteriores.
   event.target.value = "";
   updateProductImageMessage();
 });
@@ -1744,11 +1939,10 @@ $("productForm").addEventListener("submit", async event => {
     const id = $("productId").value || String(Date.now());
     const existing = products.find(product => product.id === id);
 
-    // Conservamos las fotografías que ya tenía el producto.
-    const existingImages = getProductImages(existing);
+    // Conservar solamente las fotografías actuales que no fueron quitadas.
+    const existingImages = getCurrentProductImages();
 
-    // Subimos todas las fotografías nuevas acumuladas, incluso si se
-    // seleccionaron en distintas aperturas del selector.
+    // Subir las fotografías nuevas.
     const uploadedImages = await Promise.all(
       selectedProductFiles.map(file => uploadImage(file))
     );
@@ -1777,9 +1971,11 @@ $("productForm").addEventListener("submit", async event => {
 
     showToast("Producto guardado correctamente.");
     clearProductForm();
+
   } catch (error) {
     console.error("Error guardando producto:", error);
-    showToast("No se pudo guardar el producto.");
+    showToast(error.message || "No se pudo guardar el producto.");
+
   } finally {
     button.disabled = false;
   }
@@ -1792,10 +1988,12 @@ function renderAdminProducts() {
         <strong>${escapeHTML(product.name)}</strong>
         <small>${formatPrice(product.price)}</small>
       </div>
+
       <div class="admin-item-actions">
         <button type="button" data-edit-product="${escapeHTML(product.id)}">
           Editar
         </button>
+
         <button type="button" data-delete-product="${escapeHTML(product.id)}">
           Eliminar
         </button>
@@ -1815,15 +2013,23 @@ $("adminProducts").addEventListener("click", async event => {
 
     if (!product) return;
 
+    // Reiniciar selecciones anteriores.
+    selectedProductFiles.forEach(file => {
+      const previewUrl = productFilePreviewUrls.get(file);
+      if (previewUrl) URL.revokeObjectURL(previewUrl);
+    });
+
+    selectedProductFiles = [];
+    removedExistingProductImages = [];
+
     $("productId").value = product.id;
     $("productName").value = product.name || "";
     $("productCategory").value = product.category || "";
     $("productPrice").value = product.price || "";
     $("productDescription").value = product.description || "";
     $("productAvailable").checked = product.available !== false;
-
-    selectedProductFiles = [];
     $("productImages").value = "";
+
     updateProductImageMessage();
 
     $("productForm").scrollIntoView({
@@ -1843,28 +2049,13 @@ $("adminProducts").addEventListener("click", async event => {
 
     try {
       await deleteDoc(doc(db, "products", id));
-
-      // Actualización inmediata de la interfaz. onSnapshot también recibirá
-      // el cambio de Firestore y mantendrá sincronizados los demás dispositivos.
-      products = products.filter(product => product.id !== id);
-      updateCollectionOptions();
-      renderProducts();
-      renderCart();
-      renderAdminProducts();
-
-      // Si la ficha del producto eliminado estaba abierta, la cerramos.
-      if (detailProductId === id) {
-        closeProductDetail();
-      }
-
       showToast("Producto eliminado.");
     } catch (error) {
-      console.error("Error eliminando producto:", error);
-      showToast(error.message || "No se pudo eliminar el producto.");
+      console.error(error);
+      showToast("No se pudo eliminar el producto.");
     }
   }
 });
-
 
 // ==========================================
 // FORMULARIO DE FLORES
