@@ -1,11 +1,11 @@
 
-const CACHE_NAME = "caladium-app-v1";
+const CACHE_NAME = "caladium-app-v2";
 
 const APP_FILES = [
   "./",
   "./index.html",
   "./styles.css?v=19",
-  "./app.js?v=18",
+ "./app.js?v=19",
   "./zoom.js?v=1",
   "./manifest.json",
   "./assets/logo-caladium.png",
