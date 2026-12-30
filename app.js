@@ -547,8 +547,7 @@ $("flowerGrid").addEventListener("click", event => {
   );
 
   if (!flower || !flower.available) return;
-
-  const message =
+    const message =
     `¡Hola, Caladium! 🌸 Me interesa utilizar la flor "${flower.name}"` +
     ` (tamaño aproximado: ${flower.size}) para una creación personalizada.` +
     ` ¿Podemos conversar sobre las opciones?`;
@@ -1098,7 +1097,7 @@ function renderCart() {
 
           </div>
         `;
-      }).join("")
+            }).join("")
     : `<p class="empty-state">Tu carrito está vacío ♡</p>`;
 
   if (pendingOrder?.orderId) {
@@ -1648,7 +1647,7 @@ async function loadPendingPayments() {
     renderPendingPayments(result.orders || []);
   } catch (error) {
     console.error("Error cargando pagos pendientes:", error);
-    container.innerHTML = `<p class="admin-empty">${escapeHTML(error.message)}</p>`;
+        container.innerHTML = `<p class="admin-empty">${escapeHTML(error.message)}</p>`;
   }
 }
 
@@ -1844,10 +1843,24 @@ $("adminProducts").addEventListener("click", async event => {
 
     try {
       await deleteDoc(doc(db, "products", id));
+
+      // Actualización inmediata de la interfaz. onSnapshot también recibirá
+      // el cambio de Firestore y mantendrá sincronizados los demás dispositivos.
+      products = products.filter(product => product.id !== id);
+      updateCollectionOptions();
+      renderProducts();
+      renderCart();
+      renderAdminProducts();
+
+      // Si la ficha del producto eliminado estaba abierta, la cerramos.
+      if (detailProductId === id) {
+        closeProductDetail();
+      }
+
       showToast("Producto eliminado.");
     } catch (error) {
-      console.error(error);
-      showToast("No se pudo eliminar el producto.");
+      console.error("Error eliminando producto:", error);
+      showToast(error.message || "No se pudo eliminar el producto.");
     }
   }
 });
