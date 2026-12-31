@@ -1559,6 +1559,7 @@ $("adminOpen").addEventListener("click", () => {
 });
 
 $("closeAdmin").addEventListener("click", closeAdmin);
+$("closeAdminBottom").addEventListener("click", closeAdmin);
 
 $("loginButton").addEventListener("click", async () => {
   const email = $("adminEmail").value.trim();
