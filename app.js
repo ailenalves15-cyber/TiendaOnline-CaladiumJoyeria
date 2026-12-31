@@ -12,6 +12,7 @@ import {
   getDocs,
   setDoc,
   deleteDoc,
+  updateDoc,
   onSnapshot
 } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js";
 
@@ -256,25 +257,6 @@ function money(value) {
   }).format(Number(value) || 0);
 }
 
-// CALADIUM: 10% de descuento únicamente para pagos por transferencia.
-function transferPrice(value) {
-  return Math.round((Number(value) || 0) * 0.90);
-}
-
-function cartPublishedTotal() {
-  return cart.reduce((sum, item) => {
-    const product = products.find(p => p.id === item.id);
-    return sum + (Number(product?.price) || 0);
-  }, 0);
-}
-
-function cartTransferTotal() {
-  return cart.reduce((sum, item) => {
-    const product = products.find(p => p.id === item.id);
-    return sum + transferPrice(product?.price || 0);
-  }, 0);
-}
-
 function safe(value) {
   return String(value ?? "").replace(/[&<>"']/g, char => ({
     "&": "&amp;",
@@ -300,6 +282,8 @@ function notify(message) {
 // Alias de compatibilidad: el checkout y la administración usan estos nombres.
 function showToast(message) { notify(message); }
 function formatPrice(value) { return money(value); }
+function transferPrice(value) { return Math.round((Number(value) || 0) * 0.9); }
+function priceMarkup(value) { return `<div class="caladium-price"><div><strong>${money(transferPrice(value))}</strong><span class="discount-badge">10% OFF</span></div><small>Precio pagando por transferencia</small><del>${money(value)} con Mercado Pago</del></div>`; }
 function escapeHTML(value) { return safe(value); }
 
 function saveCart() {
@@ -566,7 +550,8 @@ $("flowerGrid").addEventListener("click", event => {
   );
 
   if (!flower || !flower.available) return;
-    const message =
+
+  const message =
     `¡Hola, Caladium! 🌸 Me interesa utilizar la flor "${flower.name}"` +
     ` (tamaño aproximado: ${flower.size}) para una creación personalizada.` +
     ` ¿Podemos conversar sobre las opciones?`;
@@ -620,7 +605,7 @@ function updateCollectionOptions() {
 }
 
 function getFilteredProducts() {
-  let result = [...products];
+  let result = products.filter(product => product.sold !== true);
 
   // Filtro por categoría
   if (activeFilter !== "Todos") {
@@ -728,16 +713,14 @@ function renderProducts() {
               <div class="product-bottom">
 
                 <div class="product-price-status">
-                  <div class="product-price-options">
-                    <strong class="price-transfer">${money(transferPrice(product.price))}</strong>
-                    <span class="price-original">Mercado Pago: ${money(product.price)}</span>
-                    <small class="price-discount-note">10% OFF por transferencia</small>
-                  </div>
+                  ${priceMarkup(product.price)}
 
                   <span class="product-availability ${availabilityClass}">
                     ${availabilityText}
                   </span>
                 </div>
+
+
 
               </div>
 
@@ -887,11 +870,7 @@ function updateProductDetail(product) {
   $("detailProductName").textContent =
     product.name || "Pieza botánica";
 
-  $("detailProductPrice").innerHTML = `
-    <span class="detail-transfer-price">${money(transferPrice(product.price))}</span>
-    <span class="detail-price-note">10% OFF pagando por transferencia</span>
-    <span class="detail-mercadopago-price">Mercado Pago: ${money(product.price)}</span>
-  `;
+  $("detailProductPrice").innerHTML = priceMarkup(product.price);
 
   $("detailProductDescription").textContent =
     product.description || "Una pieza especial de CALADIUM.";
@@ -900,9 +879,9 @@ function updateProductDetail(product) {
   $("detailProductStatus").textContent = productAvailabilityLabel(product);
   $("detailProductStatus").classList.toggle(
     "unavailable",
-    !product.available || temporarilyReserved
+    !product.available || product.sold === true || temporarilyReserved
   );
-  $("detailProductActions").hidden = !product.available || temporarilyReserved;
+  $("detailProductActions").hidden = !product.available || product.sold === true || temporarilyReserved;
   const reservationMessage = $("detailReservationMessage");
   if (reservationMessage) {
     reservationMessage.hidden = !temporarilyReserved;
@@ -1050,7 +1029,7 @@ function addToCart(id) {
 
   const product = products.find(item => item.id === id);
 
-  if (!product || !product.available) {
+  if (!product || !product.available || product.sold === true) {
     notify("Esta pieza ya no está disponible.");
     return;
   }
@@ -1080,13 +1059,12 @@ function renderCart() {
       ? '<p class="empty-state">Cargando tus piezas…</p>'
       : '<p class="empty-state">Tu carrito está vacío ♡</p>';
     $("cartTotal").textContent = money(0);
-    if ($("cartMercadoPagoTotal")) $("cartMercadoPagoTotal").textContent = money(0);
     saveCart();
     return;
   }
 
   cart = cart
-    .filter(item => products.some(product => product.id === item.id))
+    .filter(item => products.some(product => product.id === item.id && product.sold !== true && product.available === true))
     .map(item => ({ id: item.id, quantity: 1 }));
 
   $("cartCount").textContent = cart.length;
@@ -1106,14 +1084,11 @@ function renderCart() {
 
             <div>
               <h4>${safe(product.name)}</h4>
-              <small>1 pieza</small>
-              <div class="cart-price-lines">
-                <strong>${money(transferPrice(product.price))} <span>por transferencia</span></strong>
-                <small>Mercado Pago: ${money(product.price)}</small>
-              </div>
+              <small>1 pieza · ${money(product.price)} (Mercado Pago)</small>
             </div>
 
             <div>
+              <strong>${money(transferPrice(product.price))} transferencia</strong>
               <button class="remove-item"
                 data-remove="${safe(product.id)}"
                 type="button">
@@ -1123,7 +1098,7 @@ function renderCart() {
 
           </div>
         `;
-            }).join("")
+      }).join("")
     : `<p class="empty-state">Tu carrito está vacío ♡</p>`;
 
   if (pendingOrder?.orderId) {
@@ -1140,13 +1115,12 @@ function renderCart() {
     `;
   }
 
-  const publishedTotal = cartPublishedTotal();
-  const discountedTotal = cartTransferTotal();
-
-  $("cartTotal").textContent = money(discountedTotal);
-  if ($("cartMercadoPagoTotal")) {
-    $("cartMercadoPagoTotal").textContent = money(publishedTotal);
-  }
+  const paymentMethod = document.querySelector('input[name="checkoutPayment"]:checked')?.value;
+  const total = cart.reduce((sum, item) => {
+    const price = Number(products.find(p => p.id === item.id)?.price) || 0;
+    return sum + (paymentMethod === "transferencia" ? transferPrice(price) : price);
+  }, 0);
+  $("cartTotal").textContent = money(total);
 
   saveCart();
 }
@@ -1246,19 +1220,18 @@ function closeCheckout() {
 }
 
 function renderCheckoutSummary() {
-  const subtotal = cartPublishedTotal();
-  const paymentMethod = document.querySelector(
-    'input[name="checkoutPayment"]:checked'
-  )?.value || "mercadopago";
-  const isTransfer = paymentMethod === "transferencia";
-  const transferTotal = cartTransferTotal();
-  const discount = isTransfer ? subtotal - transferTotal : 0;
-  const total = isTransfer ? transferTotal : subtotal;
+  const subtotal = cart.reduce((sum, item) => {
+    const product = products.find(p => p.id === item.id);
+    return sum + (product ? Number(product.price || 0) : 0);
+  }, 0);
 
-  $("checkoutSubtotal").textContent = formatPrice(subtotal);
-  $("checkoutDiscount").textContent = `−${formatPrice(discount)}`;
-  $("checkoutDiscountRow").hidden = !isTransfer;
-  $("checkoutGrandTotal").textContent = formatPrice(total);
+  const paymentMethod = document.querySelector('input[name="checkoutPayment"]:checked')?.value;
+  const displayedSubtotal = cart.reduce((sum, item) => {
+    const price = Number(products.find(p => p.id === item.id)?.price) || 0;
+    return sum + (paymentMethod === "transferencia" ? transferPrice(price) : price);
+  }, 0);
+  $("checkoutSubtotal").textContent = formatPrice(displayedSubtotal);
+  $("checkoutGrandTotal").textContent = formatPrice(displayedSubtotal);
 }
 
 function getCheckoutProducts() {
@@ -1283,9 +1256,10 @@ function updateCheckoutPaymentUI() {
 
   $("transferInstructions").hidden = !isTransfer;
   $("confirmCheckout").textContent = isTransfer
-    ? "Finalizar compra con 10% OFF"
+    ? "Finalizar compra"
     : "Continuar con Mercado Pago";
   renderCheckoutSummary();
+  renderCart();
 }
 
 document.querySelectorAll('input[name="checkoutPayment"]').forEach(input => {
@@ -1370,7 +1344,8 @@ $("checkoutForm").addEventListener("submit", async event => {
       const transferItems = result.items || pendingOrder.items || items.map(product => ({
         id: product.id,
         title: product.name,
-        unit_price: String(product.price),
+        unit_price: String(transferPrice(product.price)),
+        list_price: String(product.price),
         quantity: 1
       }));
       const transferCustomer = result.customer || pendingOrder.customer || customer;
@@ -1446,20 +1421,14 @@ $("checkoutForm").addEventListener("submit", async event => {
           id: product.id,
           title: product.name,
           unit_price: String(transferPrice(product.price)),
-          regular_unit_price: String(product.price),
+          list_price: String(product.price),
           quantity: 1
         }))
       };
       savePendingOrder(pendingOrder);
 
-      const transferOrderItems = result.items || items.map(product => ({
-        id: product.id,
-        title: product.name,
-        unit_price: String(transferPrice(product.price)),
-        quantity: 1
-      }));
-      const productLines = transferOrderItems.map(item =>
-        `• ${item.title || "Joya CALADIUM"} - ${formatPrice(item.unit_price)}`
+      const productLines = items.map(product =>
+        `• ${product.name} - ${formatPrice(transferPrice(product.price))}`
       ).join("\n");
       const message = [
         "¡Hola! Ya inicié mi compra en CALADIUM y elegí transferencia.",
@@ -1474,9 +1443,7 @@ $("checkoutForm").addEventListener("submit", async event => {
         "Productos:",
         productLines,
         "",
-        `Subtotal a precio publicado: ${formatPrice(subtotal)}`,
-        `Descuento por transferencia (10%): −${formatPrice(subtotal - Number(result.total || transferPrice(subtotal)))}`,
-        `Total de las joyas: ${formatPrice(result.total || transferPrice(subtotal))}`,
+        `Total de las joyas: ${formatPrice(subtotal)}`,
         `Alias: ${TRANSFER_ALIAS}`,
         "Titular: Ailen Florencia Alves",
         "",
@@ -1532,7 +1499,8 @@ $("checkoutForm").addEventListener("submit", async event => {
         items: result.items || items.map(product => ({
           id: product.id,
           title: product.name,
-          unit_price: String(product.price),
+          unit_price: String(transferPrice(product.price)),
+          list_price: String(product.price),
           quantity: 1
         }))
       };
@@ -1622,51 +1590,6 @@ $("logout").addEventListener("click", async () => {
   closeAdmin();
 });
 
-// Botón para cerrar el panel sin cerrar la sesión.
-const adminFooterActions = document.createElement("div");
-adminFooterActions.className = "admin-footer-actions";
-
-const closeAdminPanelButton = document.createElement("button");
-closeAdminPanelButton.type = "button";
-closeAdminPanelButton.id = "closeAdminPanel";
-closeAdminPanelButton.textContent = "Cerrar";
-closeAdminPanelButton.addEventListener("click", closeAdmin);
-
-const logoutButton = $("logout");
-logoutButton.parentNode.insertBefore(adminFooterActions, logoutButton);
-adminFooterActions.append(logoutButton, closeAdminPanelButton);
-
-const adminEnhancementStyles = document.createElement("style");
-adminEnhancementStyles.textContent = `
-  .admin-footer-actions {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 10px;
-    justify-content: flex-end;
-    align-items: center;
-    margin-top: 22px;
-  }
-
-  .admin-footer-actions button {
-    min-height: 42px;
-    padding: 10px 18px;
-    border: 1px solid #d8c7b9;
-    border-radius: 6px;
-    background: #fbf3eb;
-    color: #59483e;
-    font: inherit;
-    cursor: pointer;
-  }
-
-  .admin-footer-actions #closeAdminPanel {
-    background: #6f806b;
-    border-color: #6f806b;
-    color: #fff;
-  }
-`;
-
-document.head.appendChild(adminEnhancementStyles);
-
 onAuthStateChanged(auth, user => {
   if (user?.uid === ADMIN_UID && $("adminModal").classList.contains("active")) {
     showAdminPanel();
@@ -1735,7 +1658,7 @@ async function loadPendingPayments() {
     renderPendingPayments(result.orders || []);
   } catch (error) {
     console.error("Error cargando pagos pendientes:", error);
-        container.innerHTML = `<p class="admin-empty">${escapeHTML(error.message)}</p>`;
+    container.innerHTML = `<p class="admin-empty">${escapeHTML(error.message)}</p>`;
   }
 }
 
@@ -1762,195 +1685,46 @@ $("pendingPayments")?.addEventListener("click", async event => {
 // FORMULARIO DE PRODUCTOS
 // ==========================================
 
+// Archivos nuevos seleccionados para el producto actual.
+// Se acumulan aunque se abra el selector varias veces.
 let selectedProductFiles = [];
-let removedExistingProductImages = [];
-const productFilePreviewUrls = new WeakMap();
 
-const productImagePreview = document.createElement("div");
-productImagePreview.id = "productImagePreview";
-productImagePreview.className = "product-image-preview";
-$("productImageName").insertAdjacentElement("afterend", productImagePreview);
-
-// Estilos de la galería de fotografías.
-const productPreviewStyles = document.createElement("style");
-
-productPreviewStyles.textContent = `
-  .product-image-preview {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(105px, 1fr));
-    gap: 12px;
-    margin: 14px 0 20px;
-  }
-
-  .product-preview-item {
-    position: relative;
-    aspect-ratio: 1 / 1;
-    border-radius: 9px;
-    overflow: hidden;
-    background: #f4eee8;
-    border: 1px solid #e8ddd3;
-  }
-
-  .product-preview-item img {
-    width: 100%;
-    height: 100%;
-    object-fit: cover;
-    display: block;
-  }
-
-  .product-preview-item button {
-    position: absolute;
-    top: 5px;
-    right: 5px;
-    width: 27px;
-    height: 27px;
-    border: none;
-    border-radius: 50%;
-    background: rgba(70, 50, 43, .85);
-    color: white;
-    font-size: 19px;
-    line-height: 1;
-    cursor: pointer;
-  }
-
-  .product-preview-item small {
-    position: absolute;
-    bottom: 0;
-    left: 0;
-    right: 0;
-    padding: 5px;
-    background: rgba(0, 0, 0, .55);
-    color: white;
-    font-size: 10px;
-    text-align: center;
-  }
-`;
-
-document.head.appendChild(productPreviewStyles);
-
-function getCurrentProductImages() {
+function updateProductImageMessage() {
   const existing = products.find(
     product => product.id === $("productId").value
   );
-
-  return getProductImages(existing).filter(
-    url => !removedExistingProductImages.includes(url)
-  );
-}
-
-function updateProductImageMessage() {
-  const existingCount = getCurrentProductImages().length;
+  const existingCount = getProductImages(existing).length;
   const newCount = selectedProductFiles.length;
 
   if (newCount && existingCount) {
     $("productImageName").textContent =
-      `${newCount} foto(s) nueva(s) seleccionada(s). ${existingCount} foto(s) actual(es).`;
+      `${newCount} foto(s) nueva(s) seleccionada(s). Se conservarán las ${existingCount} actuales.`;
   } else if (newCount) {
     $("productImageName").textContent =
       `${newCount} foto(s) nueva(s) seleccionada(s).`;
   } else if (existingCount) {
     $("productImageName").textContent =
-      `${existingCount} fotografía(s) del producto.`;
+      `El producto conserva ${existingCount} fotografía(s). Podés agregar más.`;
   } else {
     $("productImageName").textContent =
       "Podés agregar fotografías de a una o varias veces.";
   }
-
-  renderProductImagePreview();
 }
-
-function renderProductImagePreview() {
-  const existingImages = getCurrentProductImages();
-
-  const savedHTML = existingImages.map((url, index) => `
-    <div class="product-preview-item">
-      <img src="${escapeHTML(url)}" alt="Fotografía actual ${index + 1}">
-      <button type="button"
-        data-remove-existing-image="${index}"
-        aria-label="Quitar fotografía">×</button>
-      <small>Foto actual</small>
-    </div>
-  `).join("");
-
-  const newHTML = selectedProductFiles.map((file, index) => {
-    let previewUrl = productFilePreviewUrls.get(file);
-
-    if (!previewUrl) {
-      previewUrl = URL.createObjectURL(file);
-      productFilePreviewUrls.set(file, previewUrl);
-    }
-
-    return `
-      <div class="product-preview-item">
-        <img src="${previewUrl}" alt="${escapeHTML(file.name)}">
-        <button type="button"
-          data-remove-new-image="${index}"
-          aria-label="Quitar fotografía">×</button>
-        <small>Foto nueva</small>
-      </div>
-    `;
-  }).join("");
-
-  productImagePreview.innerHTML = savedHTML + newHTML;
-}
-
-// Quitar fotografías actuales o nuevas.
-productImagePreview.addEventListener("click", event => {
-  const removeExisting = event.target.closest("[data-remove-existing-image]");
-  const removeNew = event.target.closest("[data-remove-new-image]");
-
-  if (removeExisting) {
-    const index = Number(removeExisting.dataset.removeExistingImage);
-    const images = getCurrentProductImages();
-    const url = images[index];
-
-    if (url) {
-      removedExistingProductImages.push(url);
-      updateProductImageMessage();
-    }
-
-    return;
-  }
-
-  if (removeNew) {
-    const index = Number(removeNew.dataset.removeNewImage);
-    const file = selectedProductFiles[index];
-
-    if (file) {
-      const previewUrl = productFilePreviewUrls.get(file);
-
-      if (previewUrl) {
-        URL.revokeObjectURL(previewUrl);
-      }
-
-      selectedProductFiles.splice(index, 1);
-      updateProductImageMessage();
-    }
-  }
-});
 
 function clearProductForm() {
   $("productForm").reset();
   $("productId").value = "";
-
-  selectedProductFiles.forEach(file => {
-    const previewUrl = productFilePreviewUrls.get(file);
-    if (previewUrl) URL.revokeObjectURL(previewUrl);
-  });
-
   selectedProductFiles = [];
-  removedExistingProductImages = [];
   $("productImages").value = "";
-
   updateProductImageMessage();
 }
 
 $("clearForm").addEventListener("click", clearProductForm);
 
-// Acumular fotografías nuevas aunque se abra el selector varias veces.
 $("productImages").addEventListener("change", event => {
   const newFiles = [...event.target.files];
 
+  // Evitamos duplicar un mismo archivo si se lo vuelve a seleccionar.
   for (const file of newFiles) {
     const alreadyAdded = selectedProductFiles.some(existing =>
       existing.name === file.name &&
@@ -1958,11 +1732,10 @@ $("productImages").addEventListener("change", event => {
       existing.lastModified === file.lastModified
     );
 
-    if (!alreadyAdded) {
-      selectedProductFiles.push(file);
-    }
+    if (!alreadyAdded) selectedProductFiles.push(file);
   }
 
+  // Vaciar el input permite volver a elegir archivos sin borrar los anteriores.
   event.target.value = "";
   updateProductImageMessage();
 });
@@ -1982,10 +1755,11 @@ $("productForm").addEventListener("submit", async event => {
     const id = $("productId").value || String(Date.now());
     const existing = products.find(product => product.id === id);
 
-    // Conservar solamente las fotografías actuales que no fueron quitadas.
-    const existingImages = getCurrentProductImages();
+    // Conservamos las fotografías que ya tenía el producto.
+    const existingImages = getProductImages(existing);
 
-    // Subir las fotografías nuevas.
+    // Subimos todas las fotografías nuevas acumuladas, incluso si se
+    // seleccionaron en distintas aperturas del selector.
     const uploadedImages = await Promise.all(
       selectedProductFiles.map(file => uploadImage(file))
     );
@@ -2014,40 +1788,63 @@ $("productForm").addEventListener("submit", async event => {
 
     showToast("Producto guardado correctamente.");
     clearProductForm();
-
   } catch (error) {
     console.error("Error guardando producto:", error);
-    showToast(error.message || "No se pudo guardar el producto.");
-
+    showToast("No se pudo guardar el producto.");
   } finally {
     button.disabled = false;
   }
 });
 
 function renderAdminProducts() {
-  $("adminProducts").innerHTML = products.map(product => `
+  const available = products.filter(product => product.sold !== true);
+  const sold = products.filter(product => product.sold === true).sort((a,b) => String(b.soldAt || "").localeCompare(String(a.soldAt || "")));
+  const itemHTML = product => `
     <div class="admin-item">
-      <div>
+      <div class="admin-product-info">
         <strong>${escapeHTML(product.name)}</strong>
-        <small>${formatPrice(product.price)}</small>
+        <small>${formatPrice(product.price)} · ${product.sold ? "Vendido" : (product.available ? "Disponible" : "No disponible")}</small>
+        ${product.sold ? `<small>Fecha: ${product.soldAt ? new Date(product.soldAt).toLocaleString("es-AR") : "No registrada"} · ${product.soldChannel === "web" ? "Venta web" : "Venta externa"}</small>` : ""}
       </div>
-
       <div class="admin-item-actions">
-        <button type="button" data-edit-product="${escapeHTML(product.id)}">
-          Editar
-        </button>
-
-        <button type="button" data-delete-product="${escapeHTML(product.id)}">
-          Eliminar
-        </button>
+        <button type="button" data-edit-product="${escapeHTML(product.id)}">Editar</button>
+        ${product.sold
+          ? `<button type="button" data-unsell-product="${escapeHTML(product.id)}">Volver a disponible</button>`
+          : `<button type="button" data-sell-product="${escapeHTML(product.id)}">Marcar como vendido</button>`}
+        <button type="button" data-delete-product="${escapeHTML(product.id)}">Eliminar</button>
       </div>
-    </div>
-  `).join("");
+    </div>`;
+  $("adminProducts").innerHTML = `
+    <section class="admin-product-group"><h3>Productos disponibles / publicados (${available.length})</h3>${available.length ? available.map(itemHTML).join("") : '<p class="empty-state">No hay productos en esta sección.</p>'}</section>
+    <section class="admin-product-group"><h3>Productos vendidos (${sold.length})</h3>${sold.length ? sold.map(itemHTML).join("") : '<p class="empty-state">Todavía no hay productos vendidos.</p>'}</section>`;
 }
 
 $("adminProducts").addEventListener("click", async event => {
   const editButton = event.target.closest("[data-edit-product]");
   const deleteButton = event.target.closest("[data-delete-product]");
+  const sellButton = event.target.closest("[data-sell-product]");
+  const unsellButton = event.target.closest("[data-unsell-product]");
+
+  if (sellButton || unsellButton) {
+    if (auth.currentUser?.uid !== ADMIN_UID) return;
+    const id = (sellButton || unsellButton).dataset[sellButton ? "sellProduct" : "unsellProduct"];
+    const product = products.find(item => item.id === id);
+    if (!product) return;
+    if (sellButton && !confirm(`¿Marcar “${product.name}” como vendido fuera de la web? No se generará un pedido ni un cobro.`)) return;
+    if (unsellButton && !confirm(`¿Volver a poner “${product.name}” como disponible?`)) return;
+    try {
+      if (sellButton) {
+        await updateDoc(doc(db, "products", id), { sold: true, soldAt: new Date().toISOString(), soldChannel: "externa", soldPrice: Number(product.price || 0), available: false, reservedBy: "", reservedUntil: "" });
+      } else {
+        await updateDoc(doc(db, "products", id), { sold: false, soldAt: "", soldChannel: "", soldPrice: null, available: true });
+      }
+      showToast(sellButton ? "Producto registrado como vendido." : "Producto nuevamente disponible.");
+    } catch (error) {
+      console.error("Error actualizando estado vendido:", error);
+      showToast("No se pudo actualizar el producto.");
+    }
+    return;
+  }
 
   if (editButton) {
     const product = products.find(
@@ -2056,23 +1853,15 @@ $("adminProducts").addEventListener("click", async event => {
 
     if (!product) return;
 
-    // Reiniciar selecciones anteriores.
-    selectedProductFiles.forEach(file => {
-      const previewUrl = productFilePreviewUrls.get(file);
-      if (previewUrl) URL.revokeObjectURL(previewUrl);
-    });
-
-    selectedProductFiles = [];
-    removedExistingProductImages = [];
-
     $("productId").value = product.id;
     $("productName").value = product.name || "";
     $("productCategory").value = product.category || "";
     $("productPrice").value = product.price || "";
     $("productDescription").value = product.description || "";
     $("productAvailable").checked = product.available !== false;
-    $("productImages").value = "";
 
+    selectedProductFiles = [];
+    $("productImages").value = "";
     updateProductImageMessage();
 
     $("productForm").scrollIntoView({
@@ -2092,13 +1881,28 @@ $("adminProducts").addEventListener("click", async event => {
 
     try {
       await deleteDoc(doc(db, "products", id));
+
+      // Actualización inmediata de la interfaz. onSnapshot también recibirá
+      // el cambio de Firestore y mantendrá sincronizados los demás dispositivos.
+      products = products.filter(product => product.id !== id);
+      updateCollectionOptions();
+      renderProducts();
+      renderCart();
+      renderAdminProducts();
+
+      // Si la ficha del producto eliminado estaba abierta, la cerramos.
+      if (detailProductId === id) {
+        closeProductDetail();
+      }
+
       showToast("Producto eliminado.");
     } catch (error) {
-      console.error(error);
-      showToast("No se pudo eliminar el producto.");
+      console.error("Error eliminando producto:", error);
+      showToast(error.message || "No se pudo eliminar el producto.");
     }
   }
 });
+
 
 // ==========================================
 // FORMULARIO DE FLORES
