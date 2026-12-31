@@ -1689,12 +1689,60 @@ $("pendingPayments")?.addEventListener("click", async event => {
 // Archivos nuevos seleccionados para el producto actual.
 // Se acumulan aunque se abra el selector varias veces.
 let selectedProductFiles = [];
+let retainedProductImages = [];
+let productPreviewObjectUrls = [];
+
+function releaseProductPreviewUrls() {
+  productPreviewObjectUrls.forEach(url => URL.revokeObjectURL(url));
+  productPreviewObjectUrls = [];
+}
+
+function renderProductImagePreviews() {
+  const container = $("productImagePreviews");
+  if (!container) return;
+  releaseProductPreviewUrls();
+  const existingMarkup = retainedProductImages.map((url, index) => `
+    <div class="product-upload-preview">
+      <img src="${safe(url)}" alt="Fotografía actual ${index + 1}">
+      <button type="button" class="product-upload-remove" data-remove-existing-image="${index}" aria-label="Eliminar fotografía ${index + 1}">×</button>
+      <small>Actual</small>
+    </div>`).join("");
+  const newMarkup = selectedProductFiles.map((file, index) => {
+    const url = URL.createObjectURL(file);
+    productPreviewObjectUrls.push(url);
+    return `
+      <div class="product-upload-preview">
+        <img src="${url}" alt="Nueva fotografía ${index + 1}">
+        <button type="button" class="product-upload-remove" data-remove-new-image="${index}" aria-label="Quitar fotografía nueva ${index + 1}">×</button>
+        <small>Nueva</small>
+      </div>`;
+  }).join("");
+  container.innerHTML = existingMarkup + newMarkup;
+  container.hidden = !existingMarkup && !newMarkup;
+}
+
+$("productImagePreviews")?.addEventListener("click", event => {
+  const removeExisting = event.target.closest("[data-remove-existing-image]");
+  const removeNew = event.target.closest("[data-remove-new-image]");
+  if (removeExisting) {
+    const index = Number(removeExisting.dataset.removeExistingImage);
+    if (!confirm("¿Eliminar esta fotografía del producto?")) return;
+    retainedProductImages.splice(index, 1);
+    renderProductImagePreviews();
+    updateProductImageMessage();
+  } else if (removeNew) {
+    const index = Number(removeNew.dataset.removeNewImage);
+    selectedProductFiles.splice(index, 1);
+    renderProductImagePreviews();
+    updateProductImageMessage();
+  }
+});
 
 function updateProductImageMessage() {
   const existing = products.find(
     product => product.id === $("productId").value
   );
-  const existingCount = getProductImages(existing).length;
+  const existingCount = retainedProductImages.length;
   const newCount = selectedProductFiles.length;
 
   if (newCount && existingCount) {
@@ -1716,7 +1764,10 @@ function clearProductForm() {
   $("productForm").reset();
   $("productId").value = "";
   selectedProductFiles = [];
+  retainedProductImages = [];
+  releaseProductPreviewUrls();
   $("productImages").value = "";
+  renderProductImagePreviews();
   updateProductImageMessage();
 }
 
@@ -1738,6 +1789,7 @@ $("productImages").addEventListener("change", event => {
 
   // Vaciar el input permite volver a elegir archivos sin borrar los anteriores.
   event.target.value = "";
+  renderProductImagePreviews();
   updateProductImageMessage();
 });
 
@@ -1757,7 +1809,7 @@ $("productForm").addEventListener("submit", async event => {
     const existing = products.find(product => product.id === id);
 
     // Conservamos las fotografías que ya tenía el producto.
-    const existingImages = getProductImages(existing);
+    const existingImages = [...retainedProductImages];
 
     // Subimos todas las fotografías nuevas acumuladas, incluso si se
     // seleccionaron en distintas aperturas del selector.
@@ -1765,9 +1817,7 @@ $("productForm").addEventListener("submit", async event => {
       selectedProductFiles.map(file => uploadImage(file))
     );
 
-    const allImages = [
-      ...new Set([...existingImages, ...uploadedImages])
-    ];
+    const allImages = [...new Set([...existingImages, ...uploadedImages])];
 
     const category = $("productCategory").value;
 
@@ -1862,7 +1912,10 @@ $("adminProducts").addEventListener("click", async event => {
     $("productAvailable").checked = product.available !== false;
 
     selectedProductFiles = [];
+    retainedProductImages = getProductImages(product);
+    releaseProductPreviewUrls();
     $("productImages").value = "";
+    renderProductImagePreviews();
     updateProductImageMessage();
 
     $("productForm").scrollIntoView({
