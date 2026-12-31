@@ -2515,3 +2515,132 @@ body.caladium-zoom-open {
 .admin-product-info small { color:#81736b; }
 .admin-item-actions { display:flex; flex-wrap:wrap; gap:6px; }
 .admin-item-actions button { cursor:pointer; }
+
+
+/* REDISEÑO DEL CATÁLOGO CALADIUM */
+.catalog-filters {
+  max-width: 1180px;
+  margin: 24px auto 30px;
+  padding: 18px 20px;
+  background: #fffdfb;
+  border: 1px solid #eee3da;
+  border-radius: 16px;
+  box-shadow: 0 5px 18px rgba(91, 68, 54, .045);
+}
+.catalog-filters .filters {
+  margin: 0 0 16px;
+  gap: 10px;
+}
+.catalog-filters .filters button {
+  min-width: 94px;
+  padding: 10px 20px;
+  border: 1px solid #dfcec2;
+  background: #fffaf6;
+  color: #75665d;
+  font-size: 12px;
+  transition: background .2s, color .2s, border-color .2s;
+}
+.catalog-filters .filters button.selected,
+.catalog-filters .filters button:hover {
+  background: #d58e7f;
+  border-color: #d58e7f;
+  color: #fff;
+}
+.advanced-filters {
+  display: grid;
+  grid-template-columns: minmax(180px, 1.25fr) minmax(180px, 1.1fr) minmax(190px, 1.35fr) minmax(165px, .95fr) auto;
+  gap: 10px;
+  align-items: center;
+}
+.advanced-filters input,
+.advanced-filters select {
+  width: 100%;
+  min-width: 0;
+  height: 43px;
+  padding: 0 13px;
+  border: 1px solid #e3d5ca;
+  border-radius: 9px;
+  background: #fff;
+  color: #66584f;
+  font: 12px Montserrat, sans-serif;
+  outline: none;
+}
+.advanced-filters input:focus,
+.advanced-filters select:focus {
+  border-color: #d58e7f;
+  box-shadow: 0 0 0 3px rgba(213, 142, 127, .13);
+}
+.advanced-filters #clearFilters {
+  height: 43px;
+  padding: 0 16px;
+  border: 1px solid #d9c8b9;
+  border-radius: 9px;
+  background: #f8eee8;
+  color: #76594f;
+  font: 11px Montserrat, sans-serif;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.advanced-filters #clearFilters:hover { background: #efe0d7; }
+
+.product-price-status {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+}
+.caladium-price {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+}
+.caladium-price strong {
+  color: #b77c70;
+  font: 600 29px/1.05 'Cormorant Garamond', Georgia, serif;
+}
+.caladium-transfer-note {
+  color: #a66e62;
+  font: 600 11px/1.35 Montserrat, sans-serif;
+}
+.caladium-mp-price {
+  color: #887d75;
+  font: 11px/1.4 Montserrat, sans-serif;
+}
+.product-availability {
+  flex: 0 0 auto;
+  margin-top: 5px;
+  padding: 6px 9px;
+  border-radius: 20px;
+  font: 600 10px Montserrat, sans-serif;
+  letter-spacing: .1px;
+  white-space: nowrap;
+}
+.product-availability.available {
+  color: #426b49;
+  background: #e8f1e7;
+}
+.product-availability.unavailable {
+  color: #a94442;
+  background: #f8e8e6;
+}
+.product-availability.reserved {
+  color: #9a682d;
+  background: #f8efdf;
+}
+
+@media (max-width: 900px) {
+  .advanced-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .advanced-filters #clearFilters { width: 100%; }
+  .product-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 560px) {
+  .catalog-filters { margin: 18px 0 24px; padding: 14px 12px; }
+  .catalog-filters .filters { justify-content: flex-start; overflow-x: auto; flex-wrap: nowrap; padding-bottom: 4px; }
+  .catalog-filters .filters button { min-width: max-content; padding: 9px 16px; }
+  .advanced-filters { grid-template-columns: 1fr; }
+  .product-grid { grid-template-columns: 1fr; gap: 16px; }
+  .product-price-status { align-items: flex-start; }
+  .caladium-price strong { font-size: 27px; }
+}
