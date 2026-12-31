@@ -283,7 +283,7 @@ function notify(message) {
 function showToast(message) { notify(message); }
 function formatPrice(value) { return money(value); }
 function transferPrice(value) { return Math.round((Number(value) || 0) * 0.9); }
-function priceMarkup(value) { return `<div class="caladium-price"><div><strong>${money(transferPrice(value))}</strong><span class="discount-badge">10% OFF</span></div><small>Precio pagando por transferencia</small><del>${money(value)} con Mercado Pago</del></div>`; }
+function priceMarkup(value) { return `<div class="caladium-price"><strong>${money(transferPrice(value))}</strong><span class="caladium-transfer-note">10% OFF por transferencia</span><span class="caladium-mp-price">Mercado Pago: ${money(value)}</span></div>`; }
 function escapeHTML(value) { return safe(value); }
 
 function saveCart() {
