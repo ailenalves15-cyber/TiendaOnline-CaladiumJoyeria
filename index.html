@@ -306,14 +306,14 @@
 
         <h3>💳 Mercado Pago</h3>
         <ul>
-          <li>Al seleccionar esta opción, serás redirigido a Mercado Pago para realizar el pago de forma segura.</li>
+          <li>Al seleccionar esta opción, abonás el precio publicado y serás redirigido a Mercado Pago para realizar el pago de forma segura.</li>
           <li>Una vez acreditado el pago, recibirás un email de confirmación.</li>
           <li>Tus productos quedarán reservados durante el proceso de compra por un máximo de 30 minutos.</li>
         </ul>
 
         <h3>🏦 Transferencia bancaria</h3>
         <ul>
-          <li>Al elegir esta opción, recibirás los datos para realizar la transferencia.</li>
+          <li>Al elegir esta opción, obtenés un <strong>10% de descuento</strong> sobre el precio publicado y recibirás los datos para realizar la transferencia.</li>
           <li>Tu pedido quedará reservado durante <strong>30 minutos</strong> mientras realizás el pago.</li>
           <li>Una vez hecha la transferencia, deberás enviar el comprobante para que podamos verificarla.</li>
           <li>La compra se confirmará cuando el pago haya sido acreditado y verificado. Recibirás un email de confirmación.</li>
@@ -384,9 +384,13 @@
 
     <div class="cart-bottom">
 
-      <div class="total">
-        <span>Total</span>
+      <div class="total cart-transfer-total">
+        <span>Transferencia (10% OFF)</span>
         <strong id="cartTotal">$0</strong>
+      </div>
+      <div class="cart-mercadopago-total">
+        <span>Mercado Pago</span>
+        <strong id="cartMercadoPagoTotal">$0</strong>
       </div>
 
       <button id="checkout" class="checkout-button" type="button">
@@ -417,15 +421,16 @@
           <h3>Forma de pago</h3>
           <label class="payment-option">
             <input type="radio" name="checkoutPayment" value="mercadopago" checked>
-            <span><strong>Mercado Pago</strong><small>Pagá con tarjeta de crédito u otros medios disponibles.</small></span>
+            <span><strong>Mercado Pago · precio publicado</strong><small>Pagá con tarjeta de crédito u otros medios disponibles.</small></span>
           </label>
           <label class="payment-option">
             <input type="radio" name="checkoutPayment" value="transferencia">
-            <span><strong>Transferencia bancaria</strong><small>Transferí al alias de CALADIUM y avisame por WhatsApp.</small></span>
+            <span><strong>Transferencia bancaria · 10% OFF</strong><small>Ahorrás un 10% sobre el precio publicado.</small></span>
           </label>
         </div>
         <div class="checkout-summary">
-          <div><span>Subtotal de las joyas</span><strong id="checkoutSubtotal">$0</strong></div>
+          <div><span>Precio publicado (Mercado Pago)</span><strong id="checkoutSubtotal">$0</strong></div>
+          <div id="checkoutDiscountRow" class="checkout-discount-row" hidden><span>Descuento por transferencia (10%)</span><strong id="checkoutDiscount">−$0</strong></div>
           <div class="checkout-summary-total"><span>Total a pagar</span><strong id="checkoutGrandTotal">$0</strong></div>
         </div>
         <div class="transfer-instructions" id="transferInstructions" hidden>
@@ -662,7 +667,7 @@
 
   <div id="toast" role="status" aria-live="polite"></div>
 
-  <script type="module" src="app.js?v=19"></script>
+  <script type="module" src="app.js?v=20"></script>
 
 </body>
 </html>
