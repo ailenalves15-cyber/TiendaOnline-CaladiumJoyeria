@@ -575,11 +575,36 @@ a {
   gap: 8px;
 }
 
-.price {
-  font-size: 19px;
-  color: var(--olive-dark);
+/* PRECIO Y DESCUENTO DEL CATÁLOGO CALADIUM */
+.product-bottom {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: flex-start;
+  gap: 4px;
 }
 
+.product-bottom .price {
+  display: block;
+  order: 1;
+  margin: 0;
+  font-family: "Montserrat", Arial, sans-serif;
+  font-size: 15px;
+  font-weight: 800;
+  line-height: 1.2;
+  color: #a16f63;
+}
+
+.product-bottom .product-payment-discount {
+  display: block;
+  order: 2;
+  margin: 0;
+  font-family: "Montserrat", Arial, sans-serif;
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1.3;
+  color: #a16f63;
+}
 .add-button {
   border: 0;
   border-radius: 22px;
@@ -1450,9 +1475,13 @@ footer button {
 }
 
 .product-detail-price {
+  display: block;
   margin: 10px 0 22px;
-  color: var(--olive-dark);
-  font-size: 27px;
+  font-family: "Montserrat", Arial, sans-serif;
+  font-size: 15px;
+  font-weight: 800;
+  line-height: 1.2;
+  color: #a16f63;
 }
 
 .product-detail-description {
@@ -2123,27 +2152,366 @@ footer button {
 }
 
 
-/* CALADIUM — visualización de precios por medio de pago */
-.product-price-status { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; width: 100%; }
-.product-price-options { display: flex; flex-direction: column; align-items: flex-start; gap: 3px; }
-.price-transfer { color: var(--olive-dark); font-size: 20px; font-weight: 600; line-height: 1.15; }
-.price-original { color: #8b8179; font: 10px/1.45 Montserrat, sans-serif; }
-.price-discount-note { color: #8a665d; font: 9px/1.4 Montserrat, sans-serif; }
-.detail-transfer-price { display: block; color: var(--olive-dark); font-size: 28px; line-height: 1.15; }
-.detail-price-note { display: block; margin-top: 4px; color: #8a665d; font: 11px/1.5 Montserrat, sans-serif; }
-.detail-mercadopago-price { display: block; margin-top: 3px; color: #81766d; font: 12px/1.5 Montserrat, sans-serif; }
-.cart-price-lines { display: flex; flex-direction: column; gap: 3px; margin-top: 5px; }
-.cart-price-lines strong { color: var(--olive-dark); font-size: 12px; }
-.cart-price-lines strong span { font: 9px Montserrat, sans-serif; }
-.cart-price-lines small { color: #81766d; font: 9px Montserrat, sans-serif; }
-.cart-transfer-total span { color: var(--olive-dark); }
-.cart-mercadopago-total { display: flex; justify-content: space-between; gap: 12px; margin-top: 5px; color: #81766d; font: 10px Montserrat, sans-serif; }
-.cart-mercadopago-total strong { color: #81766d; font-weight: 500; }
-.checkout-discount-row { margin-top: 7px; color: #8a665d; }
-.checkout-discount-row strong { color: #8a665d; }
-@media (max-width: 480px) {
-  .product-price-status { gap: 8px; }
-  .price-transfer { font-size: 18px; }
-  .cart-row { grid-template-columns: 56px minmax(0, 1fr) auto; gap: 9px; }
-  .cart-row img { width: 56px; height: 56px; }
+/* Estados de visibilidad compartidos por la administración */
+.hidden {
+  display: none !important;
 }
+
+
+
+/* CALADIUM: mostrar las fotografías completas, sin recortarlas */
+.flower-image,
+.product-image,
+.product-detail-image-wrap,
+.product-detail-image,
+.cart-row img,
+.detail-thumbnail {
+  background-color: #f4e7dd;
+}
+
+.flower-image img,
+.product-image img,
+.product-detail-image img,
+.product-detail-image-wrap .product-detail-image img,
+.cart-row img,
+.detail-thumbnail img {
+  object-fit: contain !important;
+  object-position: center center;
+}
+
+.product-image,
+.flower-image {
+  overflow: hidden;
+}
+
+.product-image img,
+.flower-image img {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+/* En el detalle se conserva un marco uniforme, pero se ve toda la joya. */
+.product-detail-image-wrap {
+  height: 390px;
+  overflow: hidden;
+}
+
+.product-detail-image-wrap .product-detail-image,
+.product-detail-image-wrap .product-detail-image img {
+  width: 100%;
+  height: 100%;
+}
+
+.product-detail-image-wrap .product-detail-image img {
+  display: block;
+}
+
+/* En el carrito y las miniaturas también se muestra la foto completa. */
+.cart-row img,
+.detail-thumbnail img {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+@media (max-width: 650px) {
+  .product-detail-image-wrap {
+    height: min(48vh, 330px);
+  }
+}
+
+/* ==========================================
+   PORTADA CALADIUM - IMAGEN COMPLETA
+========================================== */
+
+.hero {
+  width: 100%;
+  height: auto;
+  min-height: 0;
+  max-height: none;
+  position: relative;
+  overflow: hidden;
+  background: none;
+}
+
+.hero img {
+  display: block;
+  width: 100%;
+  height: auto;
+  object-fit: contain;
+  object-position: center;
+}
+
+/* Anula las dimensiones fijas anteriores en celulares */
+@media (max-width: 760px) {
+  .hero {
+    height: auto;
+    min-height: 0;
+    max-height: none;
+    background: none;
+  }
+
+  .hero img {
+    width: 100%;
+    height: auto;
+  }
+}
+
+
+/* =====================================
+   CALADIUM - ZOOM DE FOTOGRAFÍAS
+===================================== */
+
+.caladium-zoom {
+  position: fixed;
+  inset: 0;
+  z-index: 99999;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(20, 18, 17, 0.96);
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 0.25s ease, visibility 0.25s ease;
+  padding: 60px 20px;
+}
+
+.caladium-zoom.is-open {
+  opacity: 1;
+  visibility: visible;
+}
+
+.caladium-zoom-close {
+  position: absolute;
+  top: 18px;
+  right: 24px;
+  z-index: 3;
+  width: 44px;
+  height: 44px;
+  border: 0;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.12);
+  color: #fff;
+  font-size: 32px;
+  font-weight: 300;
+  cursor: pointer;
+}
+
+.caladium-zoom-toolbar {
+  position: absolute;
+  top: 22px;
+  left: 50%;
+  z-index: 3;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.caladium-zoom-toolbar button {
+  min-width: 42px;
+  height: 38px;
+  padding: 0 12px;
+  border: 1px solid rgba(255, 255, 255, 0.3);
+  border-radius: 20px;
+  background: rgba(255, 255, 255, 0.12);
+  color: #fff;
+  font-family: inherit;
+  font-size: 16px;
+  cursor: pointer;
+}
+
+.caladium-zoom-toolbar button:hover,
+.caladium-zoom-close:hover {
+  background: rgba(255, 255, 255, 0.25);
+}
+
+.caladium-zoom-stage {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.caladium-zoom-image {
+  display: block;
+  max-width: 100%;
+  max-height: 100%;
+  width: auto;
+  height: auto;
+  object-fit: contain;
+  transform-origin: center center;
+  transition: none;
+  user-select: none;
+  -webkit-user-drag: none;
+  will-change: transform;
+}
+
+.caladium-zoom-hint {
+  position: absolute;
+  bottom: 18px;
+  left: 15px;
+  right: 15px;
+  margin: 0;
+  color: rgba(255, 255, 255, 0.75);
+  font-family: inherit;
+  font-size: 12px;
+  text-align: center;
+  pointer-events: none;
+}
+
+body.caladium-zoom-open {
+  overflow: hidden;
+}
+
+#detailProductImage img {
+  cursor: zoom-in;
+}
+
+@media (max-width: 600px) {
+  .caladium-zoom {
+    padding: 65px 10px 55px;
+  }
+
+  .caladium-zoom-close {
+    top: 12px;
+    right: 12px;
+  }
+
+  .caladium-zoom-toolbar {
+    top: 16px;
+    left: 12px;
+    transform: none;
+  }
+
+  .caladium-zoom-image {
+    max-width: 100%;
+    max-height: 100%;
+  }
+
+  .caladium-zoom-hint {
+    font-size: 11px;
+    bottom: 14px;
+  }
+}
+
+
+
+/* =====================================
+   RESERVAS Y PAGOS PENDIENTES CALADIUM
+===================================== */
+.cart-reservation-note {
+  margin: 10px 0 0;
+  color: #907e73;
+  font: 10px/1.55 Montserrat, sans-serif;
+  text-align: center;
+}
+.detail-product-status.unavailable {
+  background: #f3e8e3;
+  color: #a16f63;
+}
+.pending-payment-card {
+  margin: 12px 0;
+  padding: 16px;
+  border: 1px solid #ead8cd;
+  border-radius: 12px;
+  background: #fffdfb;
+}
+.pending-payment-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.pending-payment-top strong {
+  color: #51483f;
+  font-size: 18px;
+}
+.pending-payment-state {
+  padding: 5px 9px;
+  border-radius: 20px;
+  font: 10px Montserrat, sans-serif;
+}
+.pending-payment-state.waiting { background: #f2eee9; color: #82766d; }
+.pending-payment-state.reported { background: #f5e8e3; color: #a16f63; }
+.pending-payment-card p,
+.pending-payment-card small {
+  display: block;
+  margin: 7px 0;
+  color: #82766d;
+  font: 11px/1.5 Montserrat, sans-serif;
+  overflow-wrap: anywhere;
+}
+.pending-payment-card ul {
+  margin: 10px 0;
+  padding-left: 19px;
+  color: #51483f;
+  font: 12px/1.7 Montserrat, sans-serif;
+}
+.pending-payment-total {
+  display: flex;
+  justify-content: space-between;
+  margin: 10px 0;
+  color: #a16f63;
+}
+.pending-payment-card button,
+.refresh-pending-button {
+  margin-top: 12px;
+  padding: 10px 16px;
+  border: 0;
+  border-radius: 22px;
+  background: #d58e7f;
+  color: white;
+  font: 11px Montserrat, sans-serif;
+  cursor: pointer;
+}
+.pending-payment-card button:disabled { opacity: .55; cursor: wait; }
+.admin-empty {
+  padding: 14px 4px;
+  color: #8a8076;
+  font: 12px/1.6 Montserrat, sans-serif;
+}
+
+.product-reserved-badge {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  z-index: 2;
+  padding: 6px 10px;
+  border-radius: 20px;
+  background: rgba(255, 250, 245, .94);
+  color: #a16f63;
+  font: 9px Montserrat, sans-serif;
+  letter-spacing: .02em;
+}
+.product-image.product-view-button { position: relative; }
+.detail-reservation-message {
+  margin: 12px 0 0;
+  padding: 12px 14px;
+  border-left: 2px solid #d58e7f;
+  background: #fbf1eb;
+  color: #806f65;
+  font: 11px/1.65 Montserrat, sans-serif;
+}
+
+
+/* Precios CALADIUM: transferencia destacada y Mercado Pago como referencia */
+.caladium-price { display:flex; flex-direction:column; gap:3px; }
+.caladium-price > div { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+.caladium-price strong { font-family:'Cormorant Garamond',serif; font-size:1.55rem; font-weight:600; color:#7f554b; }
+.caladium-price small { font-size:10px; color:#76685f; letter-spacing:.02em; }
+.caladium-price del { font-size:11px; color:#95877e; }
+.discount-badge { display:inline-block; padding:4px 7px; border-radius:20px; background:#e8eee4; color:#53664e; font-size:9px; font-weight:600; letter-spacing:.04em; }
+.admin-product-group { margin:22px 0; }
+.admin-product-group > h3 { margin:0 0 12px; color:#76594f; }
+.admin-product-info { display:flex; flex-direction:column; gap:4px; }
+.admin-product-info small { color:#81736b; }
+.admin-item-actions { display:flex; flex-wrap:wrap; gap:6px; }
+.admin-item-actions button { cursor:pointer; }
