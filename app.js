@@ -282,7 +282,10 @@ function notify(message) {
 // Alias de compatibilidad: el checkout y la administración usan estos nombres.
 function showToast(message) { notify(message); }
 function formatPrice(value) { return money(value); }
-function transferPrice(value) { return Math.round((Number(value) || 0) * 0.9); }
+function transferPrice(value) {
+  const price = (Number(value) || 0) * 0.9;
+  return Math.round(price / 100) * 100;
+}
 function priceMarkup(value) { return `<div class="caladium-price"><strong>${money(transferPrice(value))}</strong><span class="caladium-transfer-note">10% OFF por transferencia</span><span class="caladium-mp-price">Mercado Pago: ${money(value)}</span></div>`; }
 function escapeHTML(value) { return safe(value); }
 
