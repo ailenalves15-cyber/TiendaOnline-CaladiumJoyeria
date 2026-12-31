@@ -256,6 +256,25 @@ function money(value) {
   }).format(Number(value) || 0);
 }
 
+// CALADIUM: 10% de descuento únicamente para pagos por transferencia.
+function transferPrice(value) {
+  return Math.round((Number(value) || 0) * 0.90);
+}
+
+function cartPublishedTotal() {
+  return cart.reduce((sum, item) => {
+    const product = products.find(p => p.id === item.id);
+    return sum + (Number(product?.price) || 0);
+  }, 0);
+}
+
+function cartTransferTotal() {
+  return cart.reduce((sum, item) => {
+    const product = products.find(p => p.id === item.id);
+    return sum + transferPrice(product?.price || 0);
+  }, 0);
+}
+
 function safe(value) {
   return String(value ?? "").replace(/[&<>"']/g, char => ({
     "&": "&amp;",
@@ -709,16 +728,16 @@ function renderProducts() {
               <div class="product-bottom">
 
                 <div class="product-price-status">
-                  <span class="price">${money(product.price)}</span>
+                  <div class="product-price-options">
+                    <strong class="price-transfer">${money(transferPrice(product.price))}</strong>
+                    <span class="price-original">Mercado Pago: ${money(product.price)}</span>
+                    <small class="price-discount-note">10% OFF por transferencia</small>
+                  </div>
 
                   <span class="product-availability ${availabilityClass}">
                     ${availabilityText}
                   </span>
                 </div>
-
-                <span class="product-payment-discount">
-                  10% OFF pagando en efectivo o transferencia
-                </span>
 
               </div>
 
@@ -868,8 +887,11 @@ function updateProductDetail(product) {
   $("detailProductName").textContent =
     product.name || "Pieza botánica";
 
-  $("detailProductPrice").textContent =
-    money(product.price);
+  $("detailProductPrice").innerHTML = `
+    <span class="detail-transfer-price">${money(transferPrice(product.price))}</span>
+    <span class="detail-price-note">10% OFF pagando por transferencia</span>
+    <span class="detail-mercadopago-price">Mercado Pago: ${money(product.price)}</span>
+  `;
 
   $("detailProductDescription").textContent =
     product.description || "Una pieza especial de CALADIUM.";
@@ -1058,6 +1080,7 @@ function renderCart() {
       ? '<p class="empty-state">Cargando tus piezas…</p>'
       : '<p class="empty-state">Tu carrito está vacío ♡</p>';
     $("cartTotal").textContent = money(0);
+    if ($("cartMercadoPagoTotal")) $("cartMercadoPagoTotal").textContent = money(0);
     saveCart();
     return;
   }
@@ -1083,11 +1106,14 @@ function renderCart() {
 
             <div>
               <h4>${safe(product.name)}</h4>
-              <small>1 pieza · ${money(product.price)}</small>
+              <small>1 pieza</small>
+              <div class="cart-price-lines">
+                <strong>${money(transferPrice(product.price))} <span>por transferencia</span></strong>
+                <small>Mercado Pago: ${money(product.price)}</small>
+              </div>
             </div>
 
             <div>
-              <strong>${money(product.price)}</strong>
               <button class="remove-item"
                 data-remove="${safe(product.id)}"
                 type="button">
@@ -1114,12 +1140,13 @@ function renderCart() {
     `;
   }
 
-  const total = cart.reduce((sum, item) => {
-    const product = products.find(p => p.id === item.id);
-    return sum + (Number(product?.price) || 0);
-  }, 0);
+  const publishedTotal = cartPublishedTotal();
+  const discountedTotal = cartTransferTotal();
 
-  $("cartTotal").textContent = money(total);
+  $("cartTotal").textContent = money(discountedTotal);
+  if ($("cartMercadoPagoTotal")) {
+    $("cartMercadoPagoTotal").textContent = money(publishedTotal);
+  }
 
   saveCart();
 }
@@ -1219,13 +1246,19 @@ function closeCheckout() {
 }
 
 function renderCheckoutSummary() {
-  const subtotal = cart.reduce((sum, item) => {
-    const product = products.find(p => p.id === item.id);
-    return sum + (product ? Number(product.price || 0) : 0);
-  }, 0);
+  const subtotal = cartPublishedTotal();
+  const paymentMethod = document.querySelector(
+    'input[name="checkoutPayment"]:checked'
+  )?.value || "mercadopago";
+  const isTransfer = paymentMethod === "transferencia";
+  const transferTotal = cartTransferTotal();
+  const discount = isTransfer ? subtotal - transferTotal : 0;
+  const total = isTransfer ? transferTotal : subtotal;
 
   $("checkoutSubtotal").textContent = formatPrice(subtotal);
-  $("checkoutGrandTotal").textContent = formatPrice(subtotal);
+  $("checkoutDiscount").textContent = `−${formatPrice(discount)}`;
+  $("checkoutDiscountRow").hidden = !isTransfer;
+  $("checkoutGrandTotal").textContent = formatPrice(total);
 }
 
 function getCheckoutProducts() {
@@ -1250,8 +1283,9 @@ function updateCheckoutPaymentUI() {
 
   $("transferInstructions").hidden = !isTransfer;
   $("confirmCheckout").textContent = isTransfer
-    ? "Finalizar compra"
+    ? "Finalizar compra con 10% OFF"
     : "Continuar con Mercado Pago";
+  renderCheckoutSummary();
 }
 
 document.querySelectorAll('input[name="checkoutPayment"]').forEach(input => {
@@ -1411,14 +1445,21 @@ $("checkoutForm").addEventListener("submit", async event => {
         items: result.items || items.map(product => ({
           id: product.id,
           title: product.name,
-          unit_price: String(product.price),
+          unit_price: String(transferPrice(product.price)),
+          regular_unit_price: String(product.price),
           quantity: 1
         }))
       };
       savePendingOrder(pendingOrder);
 
-      const productLines = items.map(product =>
-        `• ${product.name} - ${formatPrice(product.price)}`
+      const transferOrderItems = result.items || items.map(product => ({
+        id: product.id,
+        title: product.name,
+        unit_price: String(transferPrice(product.price)),
+        quantity: 1
+      }));
+      const productLines = transferOrderItems.map(item =>
+        `• ${item.title || "Joya CALADIUM"} - ${formatPrice(item.unit_price)}`
       ).join("\n");
       const message = [
         "¡Hola! Ya inicié mi compra en CALADIUM y elegí transferencia.",
@@ -1433,7 +1474,9 @@ $("checkoutForm").addEventListener("submit", async event => {
         "Productos:",
         productLines,
         "",
-        `Total de las joyas: ${formatPrice(subtotal)}`,
+        `Subtotal a precio publicado: ${formatPrice(subtotal)}`,
+        `Descuento por transferencia (10%): −${formatPrice(subtotal - Number(result.total || transferPrice(subtotal)))}`,
+        `Total de las joyas: ${formatPrice(result.total || transferPrice(subtotal))}`,
         `Alias: ${TRANSFER_ALIAS}`,
         "Titular: Ailen Florencia Alves",
         "",
