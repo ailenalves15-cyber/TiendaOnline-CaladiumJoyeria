@@ -1842,9 +1842,9 @@ $("productForm").addEventListener("submit", async event => {
 
     showToast("Producto guardado correctamente.");
     clearProductForm();
-  } catch (error) {
+    } catch (error) {
     console.error("Error guardando producto:", error);
-    showToast("No se pudo guardar el producto.");
+    showToast(error.message || "No se pudo guardar el producto.");
   } finally {
     button.disabled = false;
   }
