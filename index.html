@@ -1,1154 +1,668 @@
-/**
- * CALADIUM | Mercado Pago Checkout Pro - Orders API
- * Cloudflare Worker. Secrets requeridos:
- * MP_ACCESS_TOKEN, MP_WEBHOOK_SECRET, FIREBASE_SERVICE_ACCOUNT_JSON
- */
-const PROJECT_ID = "caladium-joyeria";
-const ADMIN_UID = "ULkrc4fyDSbATCPrOnfWW8kvM1n2";
-const FIREBASE_WEB_API_KEY = "AIzaSyBhSKeja_c0F51t1u9YohHwsEnvZpyO7WE";
-const ALLOWED_ORIGINS = new Set([
-  "https://ailenalves15-cyber.github.io",
-  "https://caladiumjoyeria.com.ar",
-  "https://www.caladiumjoyeria.com.ar"
-]);
-const API_BASE = `https://firestore.googleapis.com/v1/projects/${PROJECT_ID}/databases/(default)/documents`;
-let cachedGoogleToken = null;
-let cachedGoogleTokenUntil = 0;
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#fbf3eb">
+  <title>Caladium | Joyería Botánica</title>
 
-function json(data, status = 200, origin = "https://ailenalves15-cyber.github.io") {
-  return new Response(JSON.stringify(data), {
-    status,
-    headers: {
-      "Content-Type": "application/json; charset=utf-8",
-      "Access-Control-Allow-Origin": origin,
-      "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
-      "Access-Control-Allow-Headers": "Content-Type, Authorization",
-      "Vary": "Origin"
-    }
-  });
-}
-function withCors(response, origin) {
-  const headers = new Headers(response.headers);
-  headers.set("Access-Control-Allow-Origin", origin);
-  headers.set("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
-  headers.set("Access-Control-Allow-Headers", "Content-Type, Authorization");
-  headers.set("Vary", "Origin");
-  return new Response(response.body, { status: response.status, statusText: response.statusText, headers });
-}
-function decodeB64Url(value) {
-  const padded = value.replace(/-/g, "+").replace(/_/g, "/") + "=".repeat((4 - value.length % 4) % 4);
-  return Uint8Array.from(atob(padded), c => c.charCodeAt(0));
-}
-function encodeB64Url(value) {
-  const bytes = typeof value === "string" ? new TextEncoder().encode(value) : new Uint8Array(value);
-  let binary = "";
-  bytes.forEach(byte => binary += String.fromCharCode(byte));
-  return btoa(binary).replace(/=/g, "").replace(/\+/g, "-").replace(/\//g, "_");
-}
-function pemToBytes(pem) {
-  return Uint8Array.from(atob(pem.replace(/-----[^-]+-----/g, "").replace(/\s/g, "")), c => c.charCodeAt(0));
-}
-async function googleToken(env) {
-  if (cachedGoogleToken && Date.now() < cachedGoogleTokenUntil) return cachedGoogleToken;
-  const sa = JSON.parse(env.FIREBASE_SERVICE_ACCOUNT_JSON);
-  const now = Math.floor(Date.now() / 1000);
-  const head = encodeB64Url(JSON.stringify({ alg: "RS256", typ: "JWT" }));
-  const claim = encodeB64Url(JSON.stringify({
-    iss: sa.client_email,
-    scope: "https://www.googleapis.com/auth/datastore",
-    aud: "https://oauth2.googleapis.com/token",
-    iat: now,
-    exp: now + 3600
-  }));
-  const unsigned = `${head}.${claim}`;
-  const key = await crypto.subtle.importKey(
-    "pkcs8", pemToBytes(sa.private_key),
-    { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" }, false, ["sign"]
-  );
-  const signature = await crypto.subtle.sign("RSASSA-PKCS1-v1_5", key, new TextEncoder().encode(unsigned));
-  const assertion = `${unsigned}.${encodeB64Url(signature)}`;
-  const response = await fetch("https://oauth2.googleapis.com/token", {
-    method: "POST",
-    headers: { "Content-Type": "application/x-www-form-urlencoded" },
-    body: new URLSearchParams({ grant_type: "urn:ietf:params:oauth:grant-type:jwt-bearer", assertion })
-  });
-  const result = await response.json();
-  if (!response.ok || !result.access_token) throw new Error("No se pudo autenticar con Firebase.");
-  cachedGoogleToken = result.access_token;
-  cachedGoogleTokenUntil = Date.now() + Math.max(60, (result.expires_in || 3600) - 120) * 1000;
-  return cachedGoogleToken;
-}
-function decodeFirestoreValue(value) {
-  if (!value) return null;
-  if ("stringValue" in value) return value.stringValue;
-  if ("integerValue" in value) return Number(value.integerValue);
-  if ("doubleValue" in value) return Number(value.doubleValue);
-  if ("booleanValue" in value) return value.booleanValue;
-  if ("timestampValue" in value) return value.timestampValue;
-  if ("nullValue" in value) return null;
-  if ("arrayValue" in value) return (value.arrayValue.values || []).map(decodeFirestoreValue);
-  if ("mapValue" in value) return decodeFields(value.mapValue.fields || {});
-  return null;
-}
-function decodeFields(fields) {
-  return Object.fromEntries(Object.entries(fields || {}).map(([k, v]) => [k, decodeFirestoreValue(v)]));
-}
-function firestoreValue(value) {
-  if (value === null || value === undefined) return { nullValue: null };
-  if (typeof value === "string") return { stringValue: value };
-  if (typeof value === "boolean") return { booleanValue: value };
-  if (Number.isInteger(value)) return { integerValue: String(value) };
-  if (typeof value === "number") return { doubleValue: value };
-  if (Array.isArray(value)) return { arrayValue: { values: value.map(firestoreValue) } };
-  return { mapValue: { fields: encodeFields(value) } };
-}
-function encodeFields(obj) {
-  return Object.fromEntries(Object.entries(obj).map(([k, v]) => [k, firestoreValue(v)]));
-}
-async function fsRequest(env, path, options = {}) {
-  const token = await googleToken(env);
-  const response = await fetch(`${API_BASE}${path}`, {
-    ...options,
-    headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json", ...(options.headers || {}) }
-  });
-  const text = await response.text();
-  let data = {};
-  try { data = text ? JSON.parse(text) : {}; } catch {}
-  if (!response.ok) {
-    const error = new Error(data.error?.message || `Firebase respondió ${response.status}`);
-    error.status = response.status;
-    throw error;
-  }
-  return data;
-}
-async function getProduct(env, id) {
-  const doc = await fsRequest(env, `/products/${encodeURIComponent(id)}`);
-  return { id, updateTime: doc.updateTime, ...decodeFields(doc.fields || {}) };
-}
-async function patchProduct(env, id, updateTime, fields) {
-  const params = new URLSearchParams();
-  Object.keys(fields).forEach(key => params.append("updateMask.fieldPaths", key));
-  params.set("currentDocument.updateTime", updateTime);
-  return fsRequest(env, `/products/${encodeURIComponent(id)}?${params.toString()}`, {
-    method: "PATCH", body: JSON.stringify({ fields: encodeFields(fields) })
-  });
-}
-async function writeOrder(env, id, fields) {
-  return fsRequest(env, `/orders?documentId=${encodeURIComponent(id)}`, {
-    method: "POST", body: JSON.stringify({ fields: encodeFields(fields) })
-  });
-}
-async function getOrder(env, id) {
-  const doc = await fsRequest(env, `/orders/${encodeURIComponent(id)}`);
-  return decodeFields(doc.fields || {});
-}
-async function patchOrder(env, id, fields) {
-  const params = new URLSearchParams();
-  Object.keys(fields).forEach(key => params.append("updateMask.fieldPaths", key));
-  return fsRequest(env, `/orders/${encodeURIComponent(id)}?${params.toString()}`, {
-    method: "PATCH", body: JSON.stringify({ fields: encodeFields(fields) })
-  });
-}
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 
-async function requireAdmin(request, env) {
-  const authorization = request.headers.get("Authorization") || "";
-  const idToken = authorization.startsWith("Bearer ") ? authorization.slice(7) : "";
-  if (!idToken) return false;
-  const response = await fetch(`https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=${FIREBASE_WEB_API_KEY}`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ idToken })
-  });
-  if (!response.ok) return false;
-  const result = await response.json();
-  return result.users?.some(user => user.localId === ADMIN_UID) === true;
-}
+  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;1,400;1,500;1,600&family=Montserrat:wght@300;400;500&display=swap" rel="stylesheet">
 
-async function releaseReservations(env, internalId, items) {
-  for (const item of items) {
-    try {
-      const product = await getProduct(env, item.id);
-      if (product.reservedBy === internalId) {
-        await patchProduct(env, item.id, product.updateTime, { reservedBy: "", reservedUntil: "" });
-      }
-    } catch (error) { console.error("No se pudo liberar reserva", item.id, error); }
-  }
-}
-function amountString(value) { return (Math.round(value * 100) / 100).toFixed(2); }
-function randomId() { return crypto.randomUUID(); }
+  <link rel="stylesheet" href="styles.css">
+</head>
 
+<body>
 
-// ==========================================
-// CORREOS AUTOMÁTICOS CALADIUM (RESEND)
-// Secrets/variables: RESEND_API_KEY, EMAIL_FROM; opcional EMAIL_REPLY_TO.
-// ==========================================
-function escapeEmailHtml(value) {
-  return String(value ?? "").replace(/[&<>\"']/g, char => ({
-    "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;", "'": "&#39;"
-  })[char]);
-}
-function formatEmailPrice(value) {
-  return new Intl.NumberFormat("es-AR", {
-    style: "currency", currency: "ARS", maximumFractionDigits: 2
-  }).format(Number(value || 0));
-}
-function formatEmailDate(value) {
-  const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? "" : new Intl.DateTimeFormat("es-AR", {
-    dateStyle: "short", timeStyle: "short", timeZone: "America/Argentina/Buenos_Aires"
-  }).format(date);
-}
-function emailShell(title, intro, content) {
-  return `<!doctype html><html lang="es"><head><meta charset="utf-8"></head>
-  <body style="margin:0;padding:28px 12px;background:#f8f3ee;font-family:Arial,Helvetica,sans-serif;color:#51483f">
-    <div style="max-width:600px;margin:0 auto;background:#fffdfa;border:1px solid #eaded4;border-radius:14px;overflow:hidden">
-      <div style="padding:30px 24px 22px;text-align:center;background:#fbf3eb">
-        <div style="font-family:Georgia,serif;font-size:34px;letter-spacing:3px;color:#b77e70">CALADIUM</div>
-        <div style="margin-top:5px;font-size:10px;letter-spacing:2px;color:#82766d">JOYERÍA BOTÁNICA</div>
+  <header class="header">
+
+    <a href="#inicio" class="logo">
+      <img src="assets/logo-caladium.png" alt="Caladium Joyería Botánica">
+    </a>
+
+    <button class="menu-toggle" id="menuToggle" type="button"
+      aria-label="Abrir menú" aria-expanded="false" aria-controls="navigation">
+      ☰
+    </button>
+
+    <nav id="navigation" aria-label="Navegación principal">
+      <a class="active" href="#inicio">Inicio</a>
+      <a href="#flores">Flores disponibles</a>
+      <a href="#esencia">Piezas disponibles</a>
+      <a href="#preguntas">Preguntas frecuentes</a>
+
+      <div class="nav-contact" id="navContact">
+
+        <button class="contact-toggle" id="contactToggle"
+          type="button" aria-expanded="false" aria-controls="contactDropdown">
+          Contacto <span class="contact-chevron" aria-hidden="true">⌄</span>
+        </button>
+
+        <div class="contact-dropdown" id="contactDropdown" hidden>
+
+          <div class="contact-location">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 1 1 16 0Z"/>
+              <circle cx="12" cy="10" r="2.5"/>
+            </svg>
+            <span>Olavarría, Buenos Aires</span>
+          </div>
+
+          <a href="https://wa.me/5492284320153"
+            target="_blank" rel="noopener noreferrer" class="contact-dropdown-link">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M20.5 11.7a8.5 8.5 0 0 1-12.6 7.5L3 20.5l1.3-4.7a8.5 8.5 0 1 1 16.2-4.1Z"/>
+              <path d="M9 8.5c.3 2.5 2 4.3 4.5 5l1-1 2 1c-.3 1.3-1.3 2-2.5 2-3.5-.5-6.5-3.5-7-7 0-1.2.7-2.2 2-2.5l1 2-1 1.5Z"/>
+            </svg>
+            <span>WhatsApp</span>
+          </a>
+
+          <a href="https://www.instagram.com/caladiumjoyeria/"
+            target="_blank" rel="noopener noreferrer" class="contact-dropdown-link">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <rect x="3" y="3" width="18" height="18" rx="5"/>
+              <circle cx="12" cy="12" r="4"/>
+              <circle cx="17.5" cy="6.5" r=".8" class="icon-fill"/>
+            </svg>
+            <span>Instagram</span>
+          </a>
+
+          <a href="https://www.facebook.com/profile.php?id=61596459967140"
+            target="_blank" rel="noopener noreferrer" class="contact-dropdown-link">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M14 21v-8h3l.5-4H14V7c0-1.2.4-2 2-2h1.7V1.4C17 1.2 16 1 14.5 1 11.5 1 10 2.8 10 6v3H7v4h3v8"/>
+            </svg>
+            <span>Facebook</span>
+          </a>
+
+        </div>
       </div>
-      <div style="padding:30px 26px">
-        <h1 style="margin:0 0 12px;text-align:center;font-family:Georgia,serif;font-size:27px;font-weight:normal;color:#9e6f63">${title}</h1>
-        <p style="margin:0 0 24px;text-align:center;font-size:14px;line-height:1.7;color:#75685e">${intro}</p>
-        ${content}
+    </nav>
+
+    <div class="header-icons">
+
+      <button id="searchButton" type="button" aria-label="Buscar">⌕</button>
+
+      <button id="openCart" class="cart-icon" type="button" aria-label="Carrito">
+        🛒
+        <span id="cartCount">0</span>
+      </button>
+
+      <a href="https://wa.me/5492284320153"
+        id="whatsappHeader" class="whatsapp-icon"
+        aria-label="Contactar por WhatsApp"
+        target="_blank" rel="noopener noreferrer">
+
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path fill="currentColor" d="M20.52 3.48A11.8 11.8 0 0 0 12.05 0C5.5 0 .16 5.34.16 11.9c0 2.1.55 4.16 1.6 5.97L.05 24l6.3-1.65a11.9 11.9 0 0 0 5.7 1.45h.01c6.55 0 11.9-5.34 11.9-11.9a11.8 11.8 0 0 0-3.44-8.42ZM12.06 21.8h-.01a9.9 9.9 0 0 1-5.05-1.39l-.36-.21-3.75.98 1-3.66-.23-.38a9.85 9.85 0 0 1-1.52-5.24c0-5.46 4.45-9.9 9.92-9.9a9.83 9.83 0 0 1 7.02 2.91 9.83 9.83 0 0 1 2.9 7.02c0 5.46-4.45 9.9-9.92 9.9Zm5.44-7.42c-.3-.15-1.77-.87-2.04-.97-.27-.1-.47-.15-.67.15-.2.3-.77.97-.94 1.17-.17.2-.35.22-.65.07-.3-.15-1.26-.46-2.4-1.47-.89-.8-1.49-1.78-1.66-2.08-.17-.3-.02-.46.13-.61.13-.13.3-.35.45-.52.15-.17.2-.3.3-.5.1-.2.05-.37-.02-.52-.08-.15-.67-1.62-.92-2.22-.24-.58-.49-.5-.67-.51h-.57c-.2 0-.52.07-.79.37-.27.3-1.04 1.02-1.04 2.49s1.07 2.89 1.22 3.09c.15.2 2.1 3.2 5.08 4.49.71.31 1.26.5 1.69.64.71.23 1.36.2 1.87.12.57-.09 1.77-.72 2.02-1.42.25-.7.25-1.3.17-1.42-.07-.12-.27-.2-.57-.35Z"/>
+        </svg>
+      </a>
+
+    </div>
+  </header>
+
+  <main>
+
+    <!-- PORTADA -->
+    <section class="hero" id="inicio">
+    </section>
+
+    <!-- BENEFICIOS -->
+    <section class="benefits">
+
+      <!-- FLORES NATURALES -->
+      <div class="benefit">
+        <svg class="benefit-icon" viewBox="0 0 64 64">
+          <g fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M32 30 C17 25 17 9 28 8 C36 7 39 18 32 30Z"/>
+            <path d="M34 30 C39 14 54 15 55 26 C56 35 44 38 34 30Z"/>
+            <path d="M34 34 C49 30 56 42 49 50 C42 57 33 47 34 34Z"/>
+            <path d="M30 34 C35 49 24 57 16 50 C9 43 18 32 30 34Z"/>
+            <path d="M30 30 C16 37 7 27 12 18 C17 9 29 17 30 30Z"/>
+            <circle cx="32" cy="32" r="4"/>
+            <path d="M32 36 L32 56"/>
+          </g>
+        </svg>
+        <p>Flores naturales<br>cuidadosamente preservadas</p>
       </div>
-      <div style="padding:18px 24px;text-align:center;border-top:1px solid #eee3da;color:#9a8b80;font-size:11px;line-height:1.7">
-        Gracias por elegir una pieza artesanal de CALADIUM. ♡<br>Hecho con flores naturales y mucho amor.
+
+      <!-- PIEZAS ÚNICAS -->
+      <div class="benefit">
+        <svg class="benefit-icon" viewBox="0 0 64 64">
+          <g fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M9 24 L19 34 L26 20 L32 30 L39 20 L46 34 L55 24"/>
+            <path d="M9 24 L13 45 Q32 51 51 45 L55 24"/>
+            <path d="M14 49 Q32 55 50 49"/>
+            <circle cx="9" cy="21" r="3"/>
+            <circle cx="26" cy="17" r="3"/>
+            <circle cx="39" cy="17" r="3"/>
+            <circle cx="55" cy="21" r="3"/>
+            <path d="M32 5 V10 M20 8 L23 12 M44 8 L41 12"/>
+          </g>
+        </svg>
+        <p>Piezas únicas<br>hechas artesanalmente</p>
+      </div>
+
+      <!-- ACERO QUIRÚRGICO -->
+      <div class="benefit">
+        <svg class="benefit-icon" viewBox="0 0 64 64">
+          <g fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M32 5 L53 13 V29 C53 43 44 53 32 59 C20 53 11 43 11 29 V13Z"/>
+            <path d="M21 31 L28 38 L44 22"/>
+          </g>
+        </svg>
+        <p>Acero quirúrgico<br>durable y resistente</p>
+      </div>
+
+      <!-- ENVÍOS -->
+      <div class="benefit">
+        <svg class="benefit-icon" viewBox="0 0 64 64">
+          <g fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M8 20 L32 9 L56 20 L32 32Z"/>
+            <path d="M8 20 V47 L32 59 L56 47 V20"/>
+            <path d="M32 32 V59"/>
+            <path d="M20 15 L44 27"/>
+            <path d="M15 24 V43 L27 49"/>
+            <path d="M3 30 H9 M1 36 H7"/>
+          </g>
+        </svg>
+        <p>Envíos<br>a todo el país</p>
+      </div>
+
+    </section>
+
+    <!-- FLORES DISPONIBLES -->
+    <section class="flowers-section" id="flores">
+
+      <div class="section-title">
+        <span></span>
+        <h1>Flores disponibles</h1>
+        <span></span>
+      </div>
+
+      <p class="flowers-intro">
+        Elegí las flores que más te gusten y conversemos sobre tu próxima creación.
+        Cada elemento natural tiene su propia belleza y singularidad.
+      </p>
+
+      <div class="flower-grid" id="flowerGrid"></div>
+
+    </section>
+
+    <!-- BANNER INFERIOR -->
+    <section class="essence-banner" id="esencia">
+      <a href="#productos" aria-label="Ver piezas disponibles"></a>
+    </section>
+
+    <!-- PRODUCTOS -->
+    <section class="products" id="productos">
+
+      <div class="section-title">
+        <span></span>
+        <h2 id="productsTitle">Piezas disponibles</h2>
+        <span></span>
+      </div>
+
+      <div class="catalog-filters">
+  <div class="filters">
+    <button class="selected" data-filter="Todos" type="button">Todas</button>
+    <button data-filter="Collares" type="button">Collares</button>
+    <button data-filter="Aros" type="button">Aros</button>
+    <button data-filter="Pulseras" type="button">Pulseras</button>
+    <button data-filter="Anillos" type="button">Anillos</button>
+  </div>
+
+  <div class="advanced-filters">
+    <input
+      type="search"
+      id="catalogSearch"
+      placeholder="Buscar una joya..."
+      aria-label="Buscar productos"
+    >
+
+    <select id="availabilityFilter" aria-label="Filtrar por disponibilidad">
+      <option value="Todos">Todas las disponibilidades</option>
+      <option value="Disponible">Disponibles</option>
+      <option value="No disponible">No disponibles</option>
+      <option value="Temporalmente reservada">Temporalmente reservadas</option>
+    </select>
+
+    <select id="collectionFilter" aria-label="Filtrar por colección">
+      <option value="Todas">Todas las colecciones</option>
+    </select>
+
+    <select id="priceSort" aria-label="Ordenar por precio">
+      <option value="default">Ordenar por precio</option>
+      <option value="asc">Menor a mayor</option>
+      <option value="desc">Mayor a menor</option>
+    </select>
+
+    <button id="clearFilters" type="button">Limpiar filtros</button>
+  </div>
+</div>
+
+      <div class="product-grid" id="productGrid"></div>
+
+    </section>
+
+    <!-- NUESTRA ESENCIA -->
+    <section class="story" id="historia">
+
+      <div>
+        <small>NUESTRA ESENCIA</small>
+
+        <h2>
+          Pequeños tesoros<br>
+          <em>hechos de naturaleza.</em>
+        </h2>
+
+        <p>¡Hola! 👋 Soy Ailen, creadora de CALADIUM ✨</p>
+
+        <p>Un emprendimiento nacido en 📍 Olavarría, Buenos Aires.</p>
+
+        <p>A través de este proyecto busco unir mi amor por la naturaleza y la creatividad, transformando elementos naturales en pequeñas piezas para llevar siempre con vos. 🩷</p>
+
+        <p>Cada joya está elaborada con flores naturales cuidadosamente preservadas, piedras naturales y acero quirúrgico, combinando delicadeza, naturaleza y diseño.</p>
+
+        <p>Cada pieza es única y guarda su propia esencia. 🌿🌸</p>
+      </div>
+
+      <div class="story-decoration">
+        <img src="assets/logo-caladium.png" alt="Caladium Joyería Botánica">
+      </div>
+
+    </section>
+
+    <!-- PREGUNTAS FRECUENTES -->
+    <section class="faq" id="preguntas">
+
+      <div class="section-title">
+        <span></span>
+        <h2>Preguntas frecuentes</h2>
+        <span></span>
+      </div>
+
+      <details>
+        <summary>¿Las flores son reales?</summary>
+        <p>¡Sí! Cada pieza incorpora flores reales, cuidadosamente seleccionadas y preservadas para conservar su belleza y transformar cada creación en algo único.</p>
+      </details>
+
+      <details>
+        <summary>¿De qué material están hechas las piezas?</summary>
+        <p>Nuestras joyas están elaboradas con acero quirúrgico, flores naturales preservadas y, en algunas piezas, piedras naturales.</p>
+      </details>
+
+      <details>
+        <summary>¿Cómo puedo realizar una compra?</summary>
+        <p>¡Comprar en CALADIUM es muy sencillo! Seguí estos pasos:</p>
+
+        <ol>
+          <li><strong>Elegí tus piezas favoritas:</strong> explorá el catálogo, seleccioná los productos que te gusten y agregalos al carrito.</li>
+          <li><strong>Completá tus datos:</strong> ingresá tu nombre, teléfono, email y localidad para continuar con la compra.</li>
+          <li><strong>Elegí tu medio de pago:</strong> podés abonar mediante Mercado Pago o transferencia bancaria.</li>
+        </ol>
+
+        <h3>💳 Mercado Pago</h3>
+        <ul>
+          <li>Al seleccionar esta opción, serás redirigido a Mercado Pago para realizar el pago de forma segura.</li>
+          <li>Una vez acreditado el pago, recibirás un email de confirmación.</li>
+          <li>Tus productos quedarán reservados durante el proceso de compra por un máximo de 30 minutos.</li>
+        </ul>
+
+        <h3>🏦 Transferencia bancaria</h3>
+        <ul>
+          <li>Al elegir esta opción, recibirás los datos para realizar la transferencia.</li>
+          <li>Tu pedido quedará reservado durante <strong>30 minutos</strong> mientras realizás el pago.</li>
+          <li>Una vez hecha la transferencia, deberás enviar el comprobante para que podamos verificarla.</li>
+          <li>La compra se confirmará cuando el pago haya sido acreditado y verificado. Recibirás un email de confirmación.</li>
+        </ul>
+
+        <h3>⏳ Importante sobre las reservas</h3>
+        <p>Los productos se reservan durante 30 minutos desde que iniciás el proceso de compra. Si el pago no se completa dentro de ese plazo, la reserva vence y las piezas vuelven a estar disponibles para otras personas.</p>
+
+        <p><strong>¡Gracias por elegir CALADIUM!</strong> Cada pieza está realizada artesanalmente y pensada para ser única.</p>
+      </details>
+
+      <details>
+        <summary>¿Qué medios de pago aceptan?</summary>
+        <p>Podés abonar mediante Mercado Pago, con tarjeta de crédito y otros medios disponibles, o por transferencia bancaria.</p>
+      </details>
+
+      <details>
+        <summary>¿Realizan envíos?</summary>
+        <p>¡Sí! Realizamos envíos a todo el país. El costo y la modalidad de envío se coordinan por WhatsApp y se abonan por separado.</p>
+      </details>
+
+      <details>
+        <summary>¿Puedo elegir una flor para una creación personalizada?</summary>
+        <p>¡Sí! Podés explorar las flores disponibles y escribirnos por WhatsApp para conversar sobre una joya personalizada.</p>
+      </details>
+
+    </section>
+
+    <!-- CONTACTO -->
+    <section class="contact" id="contacto">
+
+      <small>¿TENÉS UNA CONSULTA?</small>
+
+      <h2>Estamos para ayudarte a elegir tu próxima joya</h2>
+
+      <a href="https://wa.me/5492284320153"
+        id="whatsappContact" class="contact-button"
+        target="_blank" rel="noopener noreferrer">
+        Escribinos por WhatsApp →
+      </a>
+
+    </section>
+
+  </main>
+
+  <!-- PIE DE PÁGINA -->
+  <footer>
+
+    <p>La naturaleza convertida en joyas</p>
+
+    <small>© <span id="year"></span> Caladium · Joyería Botánica</small>
+
+    <button id="adminOpen" type="button">Administración</button>
+
+  </footer>
+
+  <!-- CARRITO -->
+  <div class="overlay" id="overlay"></div>
+
+  <aside class="cart-drawer" id="cartDrawer" aria-label="Tu carrito">
+
+    <div class="drawer-header">
+      <h2>Tu carrito</h2>
+      <button id="closeCart" type="button" aria-label="Cerrar carrito">×</button>
+    </div>
+
+    <div id="cartItems"></div>
+
+    <div class="cart-bottom">
+
+      <div class="total">
+        <span>Total</span>
+        <strong id="cartTotal">$0</strong>
+      </div>
+
+      <button id="checkout" class="checkout-button" type="button">
+        Continuar con la compra
+      </button>
+
+      <small>El envío se coordina directamente con CALADIUM.</small>
+
+    </div>
+  </aside>
+
+  <!-- CHECKOUT -->
+  <div class="checkout-modal" id="checkoutModal" aria-hidden="true">
+    <section class="checkout-box" role="dialog" aria-modal="true" aria-labelledby="checkoutTitle">
+      <button class="checkout-close" id="closeCheckout" type="button" aria-label="Cerrar">×</button>
+      <span class="checkout-eyebrow">CALADIUM · JOYERÍA BOTÁNICA</span>
+      <h2 id="checkoutTitle">Datos para tu compra</h2>
+      <p class="checkout-intro">Completá tus datos para continuar. El costo y la modalidad de envío los coordinamos personalmente por WhatsApp.</p>
+      <form id="checkoutForm">
+        <div class="checkout-fields">
+          <label>Nombre y apellido<input id="buyerName" name="name" autocomplete="name" required></label>
+          <label>Correo electrónico<input id="buyerEmail" name="email" type="email" autocomplete="email" required></label>
+          <label>Teléfono / WhatsApp<input id="buyerPhone" name="phone" type="tel" autocomplete="tel" required></label>
+          <label>Localidad<input id="buyerLocality" name="locality" autocomplete="address-level2" required></label>
+          <label>Provincia<input id="buyerProvince" name="province" autocomplete="address-level1" required></label>
+        </div>
+        <div class="checkout-payment">
+          <h3>Forma de pago</h3>
+          <label class="payment-option">
+            <input type="radio" name="checkoutPayment" value="mercadopago" checked>
+            <span><strong>Mercado Pago</strong><small>Pagá con tarjeta de crédito u otros medios disponibles.</small></span>
+          </label>
+          <label class="payment-option">
+            <input type="radio" name="checkoutPayment" value="transferencia">
+            <span><strong>Transferencia bancaria</strong><small>Transferí al alias de CALADIUM y avisame por WhatsApp.</small></span>
+          </label>
+        </div>
+        <div class="checkout-summary">
+          <div><span>Subtotal de las joyas</span><strong id="checkoutSubtotal">$0</strong></div>
+          <div class="checkout-summary-total"><span>Total a pagar</span><strong id="checkoutGrandTotal">$0</strong></div>
+        </div>
+        <div class="transfer-instructions" id="transferInstructions" hidden>
+          <h3>Datos para transferir</h3>
+          <p><span>Alias</span><strong id="transferAlias">caladium.joyeria</strong></p>
+          <p><span>Titular</span><strong>Ailen Florencia Alves</strong></p>
+          <button class="copy-alias-button" id="copyTransferAlias" type="button">Copiar alias</button>
+          <small>Una vez realizada la transferencia, avisame por WhatsApp y coordinamos el envío.</small>
+        </div>
+        <div class="checkout-shipping-note">El envío no está incluido. Lo coordinamos directamente por WhatsApp y se abona por separado.</div>
+        <button class="checkout-submit" id="confirmCheckout" type="submit">Continuar con Mercado Pago</button>
+      </form>
+    </section>
+  </div>
+
+  <!-- DETALLE DE PRODUCTO -->
+  <div class="product-detail-modal" id="productDetailModal" aria-hidden="true">
+    <section class="product-detail-box" role="dialog" aria-modal="true" aria-labelledby="detailProductName">
+      <button class="product-detail-close" id="closeProductDetail" type="button" aria-label="Cerrar">×</button>
+
+      <div class="product-detail-gallery">
+        <div class="product-detail-image-wrap">
+          <button class="detail-gallery-arrow detail-gallery-prev" id="detailGalleryPrev" type="button" aria-label="Foto anterior">‹</button>
+          <div class="product-detail-image" id="detailProductImage" aria-live="polite"></div>
+          <button class="detail-gallery-arrow detail-gallery-next" id="detailGalleryNext" type="button" aria-label="Foto siguiente">›</button>
+          <span class="detail-gallery-counter" id="detailGalleryCounter" aria-live="polite"></span>
+        </div>
+        <div class="product-detail-thumbnails" id="detailProductThumbnails" aria-label="Otras fotos del producto"></div>
+      </div>
+
+      <div class="product-detail-content">
+        <span class="product-detail-category" id="detailProductCategory"></span>
+        <h2 id="detailProductName"></h2>
+        <p class="product-detail-price" id="detailProductPrice"></p>
+        <p class="product-detail-description" id="detailProductDescription"></p>
+        <span class="product-detail-status" id="detailProductStatus"></span>
+        <div class="product-detail-actions" id="detailProductActions">
+          <span class="unique-piece-note">Pieza única · 1 unidad</span>
+          <button class="detail-add-button" id="detailAddToCart" type="button">Agregar al carrito</button>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <!-- ADMINISTRACIÓN -->
+  <div class="modal" id="adminModal">
+
+    <div class="admin-box">
+
+      <button class="close-modal" id="closeAdmin" type="button" aria-label="Cerrar">×</button>
+
+      <div id="adminLogin">
+
+        <small>ACCESO PRIVADO</small>
+
+        <h2>Administración</h2>
+
+        <input
+          id="adminEmail"
+          type="email"
+          placeholder="Correo electrónico"
+          autocomplete="username"
+        >
+
+        <input
+          id="adminPassword"
+          type="password"
+          placeholder="Contraseña"
+          autocomplete="current-password"
+        >
+
+        <button id="loginButton" type="button">Ingresar</button>
+
+        <p id="loginMessage"></p>
+
+      </div>
+
+      <div id="adminPanel" hidden>
+
+        
+        <!-- TRANSFERENCIAS PENDIENTES -->
+        <section class="admin-section" id="pendingTransfersSection">
+
+          <h2>Transferencias pendientes</h2>
+
+          <p class="admin-description">
+            Revisá los pedidos abonados por transferencia y confirmá
+            únicamente cuando hayas verificado que recibiste el dinero.
+          </p>
+
+          <button
+            type="button"
+            id="refreshPendingPayments"
+            class="refresh-pending-button"
+          >
+            Actualizar transferencias
+          </button>
+
+          <div id="pendingPayments">
+            <p class="admin-empty">Cargando transferencias...</p>
+          </div>
+
+        </section>
+
+        <div class="admin-divider"></div>
+
+
+        <!-- ADMINISTRAR FLORES -->
+        <section class="admin-section">
+
+          <h2>Administrar flores</h2>
+
+          <p class="admin-description">
+            Cargá las flores que tenés disponibles para crear piezas personalizadas.
+          </p>
+
+          <form id="flowerForm">
+
+            <input type="hidden" id="flowerId">
+
+            <label>
+              Nombre de la flor
+              <input id="flowerName" type="text" required placeholder="Ej.: Siempreviva">
+            </label>
+
+            <label>
+              Tamaño aproximado
+              <input id="flowerSize" type="text" required placeholder="Ej.: 1,5 cm aprox.">
+            </label>
+
+            <label>
+              Fotografía de la flor
+              <input
+                id="flowerImage"
+                type="file"
+                accept="image/jpeg,image/png,image/webp"
+              >
+              <small id="flowerImageName">Ninguna fotografía seleccionada</small>
+            </label>
+
+            <label>
+              Descripción
+              <textarea id="flowerDescription" placeholder="Contá algo sobre esta flor..."></textarea>
+            </label>
+
+            <label class="available-label">
+              <input id="flowerAvailable" type="checkbox" checked>
+              Disponible para nuevas creaciones
+            </label>
+
+            <button type="submit">Guardar flor</button>
+            <button type="button" id="clearFlowerForm">Limpiar</button>
+
+          </form>
+
+          <div class="admin-list-heading">
+            <h3>Mis flores</h3>
+          </div>
+
+          <div id="adminFlowers"></div>
+
+        </section>
+
+        <div class="admin-divider"></div>
+
+        <!-- ADMINISTRAR JOYAS -->
+        <section class="admin-section">
+
+          <h2>Administrar joyas</h2>
+
+          <form id="productForm">
+
+            <input type="hidden" id="productId">
+
+            <label>
+              Nombre
+              <input id="productName" required>
+            </label>
+
+            <label>
+              Categoría
+              <select id="productCategory">
+                <option>Collares</option>
+                <option>Aros</option>
+                <option>Pulseras</option>
+                <option>Anillos</option>
+              </select>
+            </label>
+
+            <label>
+              Precio
+              <input id="productPrice" type="number" min="0" required>
+            </label>
+
+            <label>
+              Fotografías del producto
+              <input
+                id="productImages"
+                type="file"
+                accept="image/jpeg,image/png,image/webp"
+                multiple
+              >
+              <small id="productImageName">Podés seleccionar varias fotos. Las nuevas se suman a las existentes.</small>
+            </label>
+
+            <label>
+              Descripción
+              <textarea id="productDescription"></textarea>
+            </label>
+
+            <label class="available-label">
+              <input id="productAvailable" type="checkbox" checked>
+              Disponible
+            </label>
+
+            <button type="submit">Guardar producto</button>
+            <button type="button" id="clearForm">Limpiar</button>
+
+          </form>
+
+          <div class="admin-list-heading">
+            <h3>Mis joyas</h3>
+          </div>
+
+          <div id="adminProducts"></div>
+
+        </section>
+
+        <button id="logout" type="button">Cerrar sesión</button>
+
       </div>
     </div>
-  </body></html>`;
-}
-function orderEmailDetails(order) {
-  const items = (order.items || []).map(item => {
-    const qty = Number(item.quantity || 1);
-    return `<tr><td style="padding:11px 0;border-bottom:1px solid #eee5de;font-size:13px">${escapeEmailHtml(item.title || "Joya CALADIUM")}${qty > 1 ? ` × ${qty}` : ""}</td><td style="padding:11px 0;border-bottom:1px solid #eee5de;text-align:right;white-space:nowrap;font-size:13px">${formatEmailPrice(Number(item.unit_price || 0) * qty)}</td></tr>`;
-  }).join("");
-  return `<div style="padding:18px;background:#fffaf6;border:1px solid #eee0d5;border-radius:10px">
-    <p style="margin:0 0 12px;font-size:12px;color:#88796f">PEDIDO ${escapeEmailHtml(String(order.internalId || "").slice(0,8).toUpperCase())}</p>
-    <table role="presentation" style="width:100%;border-collapse:collapse">${items}
-      <tr><td style="padding-top:15px;font-size:14px;font-weight:bold">Total de las joyas</td><td style="padding-top:15px;text-align:right;font-size:14px;font-weight:bold;color:#8a665d">${formatEmailPrice(order.total)}</td></tr>
-    </table>
-  </div>`;
-}
-async function sendCustomerEmail(env, order, kind) {
-  const sentField = kind === "received" ? "orderReceivedEmailSentAt" : "paymentConfirmedEmailSentAt";
-  if (order[sentField]) return { sent: true, alreadySent: true };
-  if (!env.RESEND_API_KEY || !env.EMAIL_FROM) {
-    console.warn(`Correo ${kind} no enviado: faltan RESEND_API_KEY o EMAIL_FROM.`);
-    return { sent: false, configured: false };
-  }
-  const customer = order.customer || {};
-  const email = String(customer.email || "").trim().toLowerCase();
-  if (!/^\S+@\S+\.\S+$/.test(email)) {
-    console.error("No se pudo enviar el correo: dirección del cliente inválida.", order.internalId);
-    return { sent: false, configured: true };
-  }
-  const details = orderEmailDetails(order);
-  let subject, intro, extra, textBody;
-  if (kind === "received") {
-    subject = "Recibimos tu pedido · CALADIUM";
-    intro = `¡Hola ${escapeEmailHtml(customer.name || "")}! Recibimos los datos de tu compra. Tu pieza quedó reservada durante 30 minutos.`;
-    const transfer = order.paymentMethod === "transferencia";
-    extra = transfer
-      ? `<div style="margin-top:20px;padding:17px;background:#fbf3eb;border-radius:10px;font-size:13px;line-height:1.8"><strong>Datos para realizar la transferencia</strong><br>Alias: <strong>caladium.joyeria</strong><br>Titular: Ailen Florencia Alves<br><br>Cuando realices la transferencia, envianos el comprobante por WhatsApp. La compra quedará confirmada cuando verifiquemos el ingreso del dinero.</div>`
-      : `<p style="margin:20px 0 0;font-size:13px;line-height:1.7">Ahora podés completar el pago en Mercado Pago. Te enviaremos otro correo cuando el pago esté acreditado.</p>`;
-    extra += `<p style="margin:18px 0 0;font-size:12px;line-height:1.7;color:#8b7b70">Tu reserva vence: <strong>${escapeEmailHtml(formatEmailDate(order.expiresAt))}</strong>. Si no completás el proceso dentro de ese plazo, la pieza volverá a estar disponible.</p>`;
-    textBody = `Hola ${customer.name || ""}. Recibimos tu pedido en CALADIUM. Tu pieza está reservada durante 30 minutos. Pedido: ${String(order.internalId || "").slice(0,8).toUpperCase()}. Total: ${formatEmailPrice(order.total)}.${transfer ? " Transferí al alias caladium.joyeria, titular Ailen Florencia Alves, y envianos el comprobante por WhatsApp. La compra se confirma cuando verifiquemos el pago." : " Completá el pago en Mercado Pago. Te enviaremos otro correo cuando se acredite."} Reserva hasta: ${formatEmailDate(order.expiresAt)}.`;
-  } else {
-    subject = "¡Tu compra está confirmada! · CALADIUM";
-    intro = `¡Gracias, ${escapeEmailHtml(customer.name || "")}! Tu pago fue confirmado y tu compra ya está registrada.`;
-    extra = `<p style="margin:20px 0 0;font-size:13px;line-height:1.7">Nos pondremos en contacto con vos para coordinar el envío o la entrega de tu pieza. El costo y la modalidad de envío se coordinan por separado.</p>`;
-    textBody = `Hola ${customer.name || ""}. Tu pago fue confirmado. Tu compra en CALADIUM ya está registrada. Pedido: ${String(order.internalId || "").slice(0,8).toUpperCase()}. Total: ${formatEmailPrice(order.total)}. Nos pondremos en contacto para coordinar el envío o la entrega.`;
-  }
-  const html = emailShell(
-    kind === "received" ? "¡Recibimos tu pedido!" : "¡Tu compra está confirmada!",
-    intro,
-    `${details}${extra}`
-  );
-  try {
-    const response = await fetch("https://api.resend.com/emails", {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${env.RESEND_API_KEY}`,
-        "Content-Type": "application/json",
-        "Idempotency-Key": `caladium-${order.internalId}-${kind}`
-      },
-      body: JSON.stringify({
-        from: env.EMAIL_FROM,
-        to: [email],
-        subject,
-        html,
-        text: textBody,
-        ...(env.EMAIL_REPLY_TO ? { reply_to: env.EMAIL_REPLY_TO } : {})
-      })
-    });
-    const result = await response.json().catch(() => ({}));
-    if (!response.ok) {
-      console.error(`Resend rechazó el correo ${kind}:`, response.status, result);
-      return { sent: false, configured: true };
-    }
-    await patchOrder(env, order.internalId, { [sentField]: new Date().toISOString() });
-    return { sent: true };
-  } catch (error) {
-    console.error(`Error enviando correo ${kind}:`, error);
-    return { sent: false, configured: true };
-  }
-}
-
-async function sendPaymentMethodChangedEmail(env, order) {
-  const customer = order.customer || {};
-  const email = String(customer.email || "").trim().toLowerCase();
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return { sent: false };
-  const changeId = String(order.methodChangedAt || "");
-  if (!changeId) return { sent: false };
-  if (order.methodChangeEmailSentFor === changeId) return { sent: true, alreadySent: true };
-  if (!env.RESEND_API_KEY || !env.EMAIL_FROM) return { sent: false, configured: false };
-
-  const transfer = order.paymentMethod === "transferencia";
-  const subject = "Actualizamos tu forma de pago · CALADIUM";
-  const intro = `¡Hola ${escapeEmailHtml(customer.name || "")}! Actualizamos el medio de pago de tu pedido, manteniendo la misma reserva.`;
-  const instructions = transfer
-    ? `<div style="margin-top:20px;padding:17px;background:#fbf3eb;border-radius:10px;font-size:13px;line-height:1.8"><strong>Datos para realizar la transferencia</strong><br>Alias: <strong>caladium.joyeria</strong><br>Titular: Ailen Florencia Alves<br><br>Cuando realices la transferencia, envianos el comprobante por WhatsApp. La compra quedará confirmada cuando verifiquemos el ingreso del dinero.</div>`
-    : `<div style="margin-top:20px;padding:17px;background:#fbf3eb;border-radius:10px;font-size:13px;line-height:1.8">Ahora podés completar el pago en Mercado Pago.<br><a href="${escapeEmailHtml(order.checkoutUrl || "")}" style="display:inline-block;margin-top:12px;padding:12px 18px;background:#8a665d;color:#fff;text-decoration:none;border-radius:7px">Continuar con Mercado Pago</a></div>`;
-  const expiry = `<p style="margin:18px 0 0;font-size:12px;line-height:1.7;color:#8b7b70">Tu reserva vence: <strong>${escapeEmailHtml(formatEmailDate(order.expiresAt))}</strong>.</p>`;
-  const html = emailShell("Actualizamos tu forma de pago", intro, `${orderEmailDetails(order)}${instructions}${expiry}`);
-  const textBody = transfer
-    ? `Hola ${customer.name || ""}. Actualizamos tu pedido para pagar por transferencia. Alias: caladium.joyeria. Titular: Ailen Florencia Alves. Enviá el comprobante por WhatsApp. La reserva vence ${formatEmailDate(order.expiresAt)}.`
-    : `Hola ${customer.name || ""}. Actualizamos tu pedido para pagar con Mercado Pago. Continuá aquí: ${order.checkoutUrl || ""}. La reserva vence ${formatEmailDate(order.expiresAt)}.`;
-
-  try {
-    const response = await fetch("https://api.resend.com/emails", {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${env.RESEND_API_KEY}`,
-        "Content-Type": "application/json",
-        "Idempotency-Key": `caladium-${order.internalId}-method-${changeId}`
-      },
-      body: JSON.stringify({
-        from: env.EMAIL_FROM,
-        to: [email],
-        subject,
-        html,
-        text: textBody,
-        ...(env.EMAIL_REPLY_TO ? { reply_to: env.EMAIL_REPLY_TO } : {})
-      })
-    });
-    const result = await response.json().catch(() => ({}));
-    if (!response.ok) {
-      console.error("Resend rechazó el correo de cambio de medio de pago:", response.status, result);
-      return { sent: false, configured: true };
-    }
-    await patchOrder(env, order.internalId, {
-      methodChangeEmailSentFor: changeId,
-      methodChangeEmailSentAt: new Date().toISOString()
-    });
-    return { sent: true };
-  } catch (error) {
-    console.error("Error enviando correo de cambio de medio de pago:", error);
-    return { sent: false, configured: true };
-  }
-}
-
-async function sendOwnerTransferNotification(env, order) {
-  const sentField = "ownerTransferEmailSentAt";
-  if (order[sentField]) return { sent: true, alreadySent: true };
-  if (!env.RESEND_API_KEY || !env.EMAIL_FROM) {
-    console.warn("Aviso al titular no enviado: faltan RESEND_API_KEY o EMAIL_FROM.");
-    return { sent: false, configured: false };
-  }
-
-  // Dirección de recepción de avisos internos de CALADIUM.
-  const ownerEmail = String(env.OWNER_NOTIFICATION_EMAIL || "ailenalves15@gmail.com").trim();
-  const customer = order.customer || {};
-  const shortId = String(order.internalId || "").slice(0, 8).toUpperCase();
-  const itemRows = (order.items || []).map(item => {
-    const quantity = Number(item.quantity || 1);
-    const title = escapeEmailHtml(item.title || "Joya CALADIUM");
-    const lineTotal = Number(item.unit_price || 0) * quantity;
-    return `<tr><td style="padding:10px 0;border-bottom:1px solid #eee5de;font-size:13px">${title}${quantity > 1 ? ` × ${quantity}` : ""}</td><td style="padding:10px 0;border-bottom:1px solid #eee5de;text-align:right;white-space:nowrap;font-size:13px">${formatEmailPrice(lineTotal)}</td></tr>`;
-  }).join("");
-  const details = `<div style="padding:18px;background:#fffaf6;border:1px solid #eee0d5;border-radius:10px">
-    <p style="margin:0 0 14px;font-size:12px;color:#88796f">RESERVA #${escapeEmailHtml(shortId)}</p>
-    <p style="margin:0 0 7px;font-size:13px"><strong>Cliente:</strong> ${escapeEmailHtml(customer.name || "No informado")}</p>
-    <p style="margin:0 0 14px;font-size:13px"><strong>Localidad:</strong> ${escapeEmailHtml(customer.locality || "No informada")}</p>
-    <table role="presentation" style="width:100%;border-collapse:collapse">${itemRows}
-      <tr><td style="padding-top:14px;font-size:14px;font-weight:bold">TOTAL</td><td style="padding-top:14px;text-align:right;font-size:14px;font-weight:bold;color:#8a665d">${formatEmailPrice(order.total)}</td></tr>
-    </table>
   </div>
-  <div style="margin-top:18px;padding:16px;background:#fbf3eb;border-radius:10px;font-size:13px;line-height:1.7">
-    <strong>Estado: Pendiente de transferencia.</strong><br>
-    El cliente todavía debe enviar el comprobante. Verificá el ingreso del dinero antes de confirmar el pago.
-  </div>`;
-  const html = emailShell(
-    "¡Nuevo pedido recibido!",
-    "Tenés una nueva compra pendiente de pago por transferencia.",
-    details
-  );
-  const textBody = `CALADIUM - NUEVO PEDIDO\n\nReserva: #${shortId}\nCliente: ${customer.name || "No informado"}\nLocalidad: ${customer.locality || "No informada"}\n\n${(order.items || []).map(item => `- ${item.title || "Joya CALADIUM"} x${Number(item.quantity || 1)}: ${formatEmailPrice(Number(item.unit_price || 0) * Number(item.quantity || 1))}`).join("\n")}\n\nTOTAL: ${formatEmailPrice(order.total)}\n\nEstado: Pendiente de transferencia. El cliente todavía debe enviar el comprobante. Verificá el ingreso del dinero antes de confirmar el pago.`;
 
-  try {
-    const response = await fetch("https://api.resend.com/emails", {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${env.RESEND_API_KEY}`,
-        "Content-Type": "application/json",
-        "Idempotency-Key": `caladium-owner-transfer-${order.internalId}`
-      },
-      body: JSON.stringify({
-        from: env.EMAIL_FROM,
-        to: [ownerEmail],
-        subject: `Nuevo pedido #${shortId} pendiente de transferencia · CALADIUM`,
-        html,
-        text: textBody,
-        ...(env.EMAIL_REPLY_TO ? { reply_to: env.EMAIL_REPLY_TO } : {})
-      })
-    });
-    const result = await response.json().catch(() => ({}));
-    if (!response.ok) {
-      console.error("Resend rechazó el aviso interno de nuevo pedido:", response.status, result);
-      return { sent: false, configured: true };
-    }
-    await patchOrder(env, order.internalId, { [sentField]: new Date().toISOString() });
-    return { sent: true };
-  } catch (error) {
-    // Un fallo del aviso interno nunca debe impedir que el cliente complete su reserva.
-    console.error("Error enviando aviso interno de nuevo pedido:", error);
-    return { sent: false, configured: true };
-  }
-}
+  <div id="toast" role="status" aria-live="polite"></div>
 
-async function createOrder(request, env) {
-  const body = await request.json();
-  const customer = body.customer || {};
-  const email = String(customer.email || "").trim().toLowerCase();
-  const name = String(customer.name || "").trim();
-  const phone = String(customer.phone || "").trim();
-  const rawItems = Array.isArray(body.items) ? body.items : [];
-  if (!name || !email || !/^\S+@\S+\.\S+$/.test(email) || !phone || !rawItems.length || rawItems.length > 20) {
-    return json({ error: "Completá nombre, email, teléfono y seleccioná al menos una joya." }, 400);
-  }
-  const ids = new Set();
-  for (const item of rawItems) {
-    const id = String(item.id || "");
-    if (!id || ids.has(id) || Number(item.quantity) !== 1) {
-      return json({ error: "Cada joya es una pieza única y solo puede comprarse una vez por pedido." }, 400);
-    }
-    ids.add(id);
-  }
-  const internalId = randomId();
-  const reserved = [];
-  const expiresAt = new Date(Date.now() + 30 * 60 * 1000).toISOString();
-  try {
-    const verifiedItems = [];
-    for (const raw of rawItems) {
-      const product = await getProduct(env, String(raw.id));
-      if (product.available !== true) throw new Error(`La pieza “${product.name || raw.id}” ya no está disponible.`);
-      if (product.reservedBy && product.reservedUntil && Date.parse(product.reservedUntil) > Date.now()) {
-        throw new Error(`La pieza “${product.name || raw.id}” está reservada en otra compra. Probá nuevamente más tarde.`);
-      }
-      const price = Number(product.price);
-      if (!Number.isFinite(price) || price <= 0) throw new Error("Una de las piezas no tiene un precio válido.");
-      await patchProduct(env, product.id, product.updateTime, { reservedBy: internalId, reservedUntil: expiresAt });
-      reserved.push({ id: product.id, quantity: 1 });
-      verifiedItems.push({ id: product.id, title: String(product.name || "Joya CALADIUM"), unit_price: amountString(price), list_price: amountString(price), quantity: 1 });
-    }
-    const total = verifiedItems.reduce((sum, item) => sum + Number(item.unit_price) * item.quantity, 0);
-    const mpResponse = await fetch("https://api.mercadopago.com/v1/orders", {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${env.MP_ACCESS_TOKEN}`,
-        "Content-Type": "application/json",
-        "X-Idempotency-Key": internalId
-      },
-      body: JSON.stringify({
-        type: "online",
-        processing_mode: "manual",
-        capture_mode: "automatic_async",
-        total_amount: amountString(total),
-        external_reference: internalId,
-        description: `Compra CALADIUM ${verifiedItems.map(item => item.title).join(", ")}`.slice(0, 250),
-        payer: { email },
-        items: verifiedItems.map(({ id, ...item }) => item),
-        expiration_time: "PT30M",
-        config: {
-          online: {
-            success_url: "https://caladiumjoyeria.com.ar/?pago=success",
-            failure_url: "https://caladiumjoyeria.com.ar/?pago=failure",
-            pending_url: "https://caladiumjoyeria.com.ar/?pago=pending",
-            auto_return: "approved"
-          }
-        }
-      })
-    });
-    const mpData = await mpResponse.json();
-    if (!mpResponse.ok || !mpData.checkout_url || !mpData.id) {
-      throw new Error(mpData.message || "Mercado Pago no pudo crear el checkout.");
-    }
-    const orderData = {
-      internalId,
-      mpOrderId: String(mpData.id),
-      checkoutUrl: mpData.checkout_url,
-      status: "pending",
-      paymentMethod: "mercadopago",
-      customer: { name, email, phone, locality: String(customer.locality || ""), province: String(customer.province || "") },
-      items: verifiedItems.map(({ id, ...item }) => ({ id, ...item })),
-      total: amountString(total),
-      createdAt: new Date().toISOString(),
-      expiresAt,
-      shipping: "A coordinar directamente con el cliente"
-    };
-    await writeOrder(env, internalId, orderData);
-    await sendCustomerEmail(env, orderData, "received");
-    return json({
-      checkoutUrl: mpData.checkout_url,
-      orderId: internalId,
-      expiresAt,
-      total: amountString(total),
-      customer: orderData.customer,
-      items: orderData.items
-    });
-  } catch (error) {
-    await releaseReservations(env, internalId, reserved);
-    console.error("Error creando checkout", error);
-    const conflict = error.status === 409;
-    return json({ error: conflict ? "Otra persona acaba de reservar una de estas piezas. Actualizá el catálogo e intentá nuevamente." : (error.message || "No se pudo iniciar el pago. Intentá nuevamente.") }, conflict ? 409 : 400);
-  }
-}
+  <script type="module" src="app.js?v=21"></script>
 
-async function createTransferOrder(request, env) {
-  const body = await request.json();
-  const customer = body.customer || {};
-  const name = String(customer.name || "").trim();
-  const email = String(customer.email || "").trim().toLowerCase();
-  const phone = String(customer.phone || "").trim();
-  const rawItems = Array.isArray(body.items) ? body.items : [];
-  if (!name || !/^\S+@\S+\.\S+$/.test(email) || !phone || !rawItems.length || rawItems.length > 20) {
-    return json({ error: "Completá tus datos y seleccioná al menos una joya." }, 400);
-  }
-  const ids = new Set();
-  for (const item of rawItems) {
-    const id = String(item.id || "");
-    if (!id || ids.has(id) || Number(item.quantity) !== 1) {
-      return json({ error: "Cada joya es una pieza única y solo puede comprarse una vez por pedido." }, 400);
-    }
-    ids.add(id);
-  }
-
-  const internalId = randomId();
-  const expiresAt = new Date(Date.now() + 30 * 60 * 1000).toISOString();
-  const reserved = [];
-  try {
-    const verifiedItems = [];
-    for (const raw of rawItems) {
-      const product = await getProduct(env, String(raw.id));
-      if (product.available !== true) throw new Error(`La pieza “${product.name || raw.id}” ya no está disponible.`);
-      if (product.reservedBy && product.reservedUntil && Date.parse(product.reservedUntil) > Date.now()) {
-        throw new Error(`La pieza “${product.name || raw.id}” está temporalmente reservada. Probá nuevamente más tarde.`);
-      }
-      const price = Number(product.price);
-      if (!Number.isFinite(price) || price <= 0) throw new Error("Una de las piezas no tiene un precio válido.");
-      await patchProduct(env, product.id, product.updateTime, { reservedBy: internalId, reservedUntil: expiresAt });
-      reserved.push({ id: product.id, quantity: 1 });
-      verifiedItems.push({ id: product.id, title: String(product.name || "Joya CALADIUM"), unit_price: amountString(Math.round(price * 0.9)), list_price: amountString(price), quantity: 1 });
-    }
-    const total = verifiedItems.reduce((sum, item) => sum + Number(item.unit_price), 0);
-    const orderData = {
-      internalId,
-      status: "awaiting_transfer",
-      paymentMethod: "transferencia",
-      customer: { name, email, phone, locality: String(customer.locality || ""), province: String(customer.province || "") },
-      items: verifiedItems,
-      total: amountString(total),
-      createdAt: new Date().toISOString(),
-      expiresAt,
-      shipping: "A coordinar directamente con el cliente"
-    };
-    await writeOrder(env, internalId, orderData);
-    await sendCustomerEmail(env, orderData, "received");
-    await sendOwnerTransferNotification(env, orderData);
-    return json({
-      orderId: internalId,
-      expiresAt,
-      total: amountString(total),
-      customer: orderData.customer,
-      items: orderData.items
-    });
-  } catch (error) {
-    await releaseReservations(env, internalId, reserved);
-    console.error("Error creando reserva por transferencia", error);
-    const conflict = error.status === 409;
-    return json({ error: conflict ? "Otra persona acaba de reservar una de estas piezas. Actualizá el catálogo e intentá nuevamente." : (error.message || "No se pudo reservar la pieza.") }, conflict ? 409 : 400);
-  }
-}
-
-async function fetchMercadoPagoOrder(env, mpOrderId) {
-  const response = await fetch(`https://api.mercadopago.com/v1/orders/${encodeURIComponent(mpOrderId)}`, {
-    headers: { Authorization: `Bearer ${env.MP_ACCESS_TOKEN}` }
-  });
-  const data = await response.json().catch(() => ({}));
-  if (!response.ok) {
-    const error = new Error(data.message || "No se pudo consultar el estado en Mercado Pago.");
-    error.status = response.status;
-    throw error;
-  }
-  return data;
-}
-
-async function cancelMercadoPagoOrder(env, mpOrderId) {
-  let current = await fetchMercadoPagoOrder(env, mpOrderId);
-  const status = String(current.status || "").toLowerCase();
-  if (["canceled", "cancelled", "failed", "rejected"].includes(status)) return current;
-  if (["processed", "approved", "paid", "pending", "processing"].includes(status)) {
-    throw new Error("Mercado Pago ya está procesando el pago. No cambiamos el medio para evitar un cobro duplicado.");
-  }
-  if (!["created", "action_required"].includes(status)) {
-    throw new Error("Mercado Pago no permite cancelar esta operación en su estado actual. Esperá la actualización del pago antes de cambiar el medio.");
-  }
-
-  const response = await fetch(`https://api.mercadopago.com/v1/orders/${encodeURIComponent(mpOrderId)}/cancel`, {
-    method: "POST",
-    headers: {
-      Authorization: `Bearer ${env.MP_ACCESS_TOKEN}`,
-      "Content-Type": "application/json",
-      "X-Idempotency-Key": `caladium-cancel-${String(mpOrderId).slice(0, 80)}`
-    }
-  });
-  const result = await response.json().catch(() => ({}));
-  if (response.ok && ["canceled", "cancelled"].includes(String(result.status || "").toLowerCase())) {
-    return result;
-  }
-
-  // Puede haber una carrera con el webhook o con la finalización del checkout.
-  current = await fetchMercadoPagoOrder(env, mpOrderId);
-  if (["canceled", "cancelled", "failed", "rejected"].includes(String(current.status || "").toLowerCase())) {
-    return current;
-  }
-  throw new Error("No pudimos cancelar el intento de Mercado Pago. No se modificó tu reserva; revisá el estado del pago antes de volver a intentar.");
-}
-
-function publicOrderData(order) {
-  return {
-    orderId: order.internalId,
-    status: order.status,
-    paymentMethod: order.paymentMethod,
-    checkoutUrl: order.checkoutUrl || "",
-    expiresAt: order.expiresAt,
-    total: order.total
-  };
-}
-
-async function expireOrder(env, orderId, order) {
-  await releaseReservations(env, orderId, order.items || []);
-  await patchOrder(env, orderId, { status: "expired", expiredAt: new Date().toISOString() });
-  return { ...order, status: "expired" };
-}
-
-async function orderStatus(request, env, url) {
-  const orderId = String(url.searchParams.get("orderId") || "");
-  if (!orderId) return json({ error: "Falta el número de pedido." }, 400);
-  let order;
-  try { order = await getOrder(env, orderId); }
-  catch { return json({ error: "No encontramos esa reserva." }, 404); }
-
-  if (order.status === "pending" && order.paymentMethod === "mercadopago" && order.mpOrderId) {
-    try {
-      const mpOrder = await fetchMercadoPagoOrder(env, order.mpOrderId);
-      const mpStatus = String(mpOrder.status || "").toLowerCase();
-      if (["processed", "approved", "paid", "processing", "pending"].includes(mpStatus)) {
-        return json({ ...publicOrderData(order), status: "processing_payment" });
-      }
-      if (["canceled", "cancelled", "failed", "rejected"].includes(mpStatus)) {
-        await releaseReservations(env, orderId, order.items || []);
-        await patchOrder(env, orderId, { status: "cancelled", mpStatus: mpOrder.status });
-        return json({ ...publicOrderData({ ...order, status: "cancelled" }), status: "cancelled" });
-      }
-      if (Date.parse(order.expiresAt) <= Date.now()) {
-        try { await cancelMercadoPagoOrder(env, order.mpOrderId); }
-        catch (error) {
-          console.warn("No se pudo cancelar una orden vencida de Mercado Pago:", error);
-          return json({ ...publicOrderData(order), status: "processing_payment" });
-        }
-        order = await expireOrder(env, orderId, order);
-      }
-    } catch (error) {
-      if (Date.parse(order.expiresAt) <= Date.now()) {
-        console.error("No se pudo verificar Mercado Pago al vencer la reserva:", error);
-        return json({ error: "Estamos verificando el estado del pago. No vuelvas a iniciar otra compra todavía." }, 503);
-      }
-      console.warn("No se pudo consultar Mercado Pago al recuperar el pedido:", error);
-    }
-  } else if (["awaiting_transfer", "transfer_reported"].includes(order.status) && Date.parse(order.expiresAt) <= Date.now()) {
-    order = await expireOrder(env, orderId, order);
-  }
-
-  return json(publicOrderData(order));
-}
-
-
-async function cancelPendingOrder(request, env) {
-  const body = await request.json().catch(() => ({}));
-  const orderId = String(body.orderId || "").trim();
-  if (!orderId) return json({ error: "Falta el número de pedido." }, 400);
-
-  let order;
-  try { order = await getOrder(env, orderId); }
-  catch { return json({ error: "No encontramos esa reserva." }, 404); }
-
-  if (["paid", "paid_needs_review"].includes(String(order.status || ""))) {
-    return json({ error: "Esta compra ya tiene un pago confirmado y no se puede cancelar desde el carrito." }, 409);
-  }
-  if (["cancelled", "canceled", "expired", "failed"].includes(String(order.status || "").toLowerCase())) {
-    await releaseReservations(env, orderId, order.items || []);
-    return json({ ok: true, orderId, status: "cancelled", alreadyCancelled: true });
-  }
-  if (!["pending", "awaiting_transfer", "transfer_reported"].includes(String(order.status || ""))) {
-    return json({ error: "El pedido está en un estado que no permite cancelar la reserva." }, 409);
-  }
-  if (order.expiresAt && Date.parse(order.expiresAt) <= Date.now()) {
-    // El estado de Mercado Pago se consulta antes de liberar la pieza.
-    if (order.paymentMethod === "mercadopago") {
-      try { await cancelMercadoPagoOrder(env, order.mpOrderId); }
-      catch (error) { return json({ error: error.message }, 409); }
-    }
-    await patchOrder(env, orderId, { status: "expired", expiredAt: new Date().toISOString() });
-    await releaseReservations(env, orderId, order.items || []);
-    return json({ ok: true, orderId, status: "expired" });
-  }
-
-  if (order.paymentMethod === "mercadopago") {
-    if (!order.mpOrderId || !env.MP_ACCESS_TOKEN) {
-      return json({ error: "No pudimos verificar Mercado Pago. La reserva sigue protegida." }, 503);
-    }
-    try {
-      const mpOrder = await cancelMercadoPagoOrder(env, order.mpOrderId);
-      if (!["canceled", "cancelled", "failed", "rejected"].includes(String(mpOrder.status || "").toLowerCase())) {
-        return json({ error: "Mercado Pago todavía no confirmó la cancelación. La reserva sigue activa." }, 409);
-      }
-      await patchOrder(env, orderId, { status: "cancelled", mpStatus: mpOrder.status, cancelledAt: new Date().toISOString() });
-    } catch (error) {
-      return json({ error: error.message || "No se pudo cancelar el pago. La reserva sigue activa." }, 409);
-    }
-  } else if (order.paymentMethod === "transferencia") {
-    await patchOrder(env, orderId, { status: "cancelled", cancelledAt: new Date().toISOString() });
-  } else {
-    return json({ error: "No reconocemos el medio de pago de esta reserva." }, 409);
-  }
-
-  // releaseReservations solo limpia reservedBy cuando coincide con este orderId.
-  await releaseReservations(env, orderId, order.items || []);
-  return json({ ok: true, orderId, status: "cancelled" });
-}
-
-async function switchPaymentMethod(request, env) {
-  const body = await request.json();
-  const orderId = String(body.orderId || "");
-  const targetMethod = String(body.paymentMethod || "");
-  if (!orderId || !["mercadopago", "transferencia"].includes(targetMethod)) {
-    return json({ error: "No pudimos identificar el pedido o el medio de pago." }, 400);
-  }
-
-  let order;
-  try { order = await getOrder(env, orderId); }
-  catch { return json({ error: "No encontramos esa reserva." }, 404); }
-
-  if (["paid", "paid_needs_review"].includes(order.status)) {
-    return json({ error: "Este pedido ya tiene un pago registrado y no se puede cambiar el medio de pago." }, 409);
-  }
-  if (!["pending", "awaiting_transfer", "transfer_reported"].includes(order.status)) {
-    return json({ error: "Esta reserva ya finalizó. Volvé a cargar la tienda para consultar la disponibilidad." }, 409);
-  }
-  if (Date.parse(order.expiresAt) <= Date.now()) {
-    await expireOrder(env, orderId, order);
-    return json({ error: "El plazo de reserva venció. Volvé a elegir la pieza para iniciar una nueva compra." }, 410);
-  }
-
-  const reservedProducts = [];
-  for (const item of order.items || []) {
-    const product = await getProduct(env, item.id);
-    if (product.reservedBy !== orderId || Date.parse(product.reservedUntil || "") <= Date.now()) {
-      return json({ error: "La reserva ya no está activa. Actualizá la tienda antes de continuar." }, 409);
-    }
-    reservedProducts.push(product);
-  }
-  if (!reservedProducts.length) return json({ error: "El pedido no contiene piezas válidas." }, 400);
-
-  if (targetMethod === order.paymentMethod) {
-    if (targetMethod === "mercadopago") {
-      const mpOrder = await fetchMercadoPagoOrder(env, order.mpOrderId);
-      const status = String(mpOrder.status || "").toLowerCase();
-      if (!["created", "action_required"].includes(status)) {
-        if (["processed", "approved", "paid", "processing", "pending"].includes(status)) {
-          return json({ error: "Mercado Pago está procesando el pago. Esperá la confirmación antes de intentar otra operación." }, 409);
-        }
-        return json({ error: "El intento de Mercado Pago ya no está disponible. Volvé a elegir la pieza para iniciar una nueva compra." }, 409);
-      }
-    }
-    return json(publicOrderData(order));
-  }
-
-  if (targetMethod === "transferencia") {
-    if (order.paymentMethod === "mercadopago") {
-      try {
-        await cancelMercadoPagoOrder(env, order.mpOrderId);
-      } catch (error) {
-        console.error("No se pudo cancelar el intento de Mercado Pago antes del cambio:", error);
-        return json({ error: error.message || "No pudimos cancelar el intento de Mercado Pago." }, 409);
-      }
-      const discountedItems = (order.items || []).map(item => ({
-        ...item,
-        list_price: amountString(Number(item.list_price || item.unit_price || 0)),
-        unit_price: amountString(Math.round(Number(item.list_price || item.unit_price || 0) * 0.9))
-      }));
-      const discountedTotal = discountedItems.reduce((sum, item) => sum + Number(item.unit_price || 0) * Number(item.quantity || 1), 0);
-      order = {
-        ...order,
-        items: discountedItems,
-        total: amountString(discountedTotal),
-        paymentMethod: "transferencia",
-        status: "awaiting_transfer",
-        previousMpOrderId: order.mpOrderId,
-        mpOrderId: "",
-        checkoutUrl: "",
-        mpStatus: "canceled",
-        methodChangedAt: new Date().toISOString()
-      };
-      await patchOrder(env, orderId, {
-        paymentMethod: order.paymentMethod,
-        status: order.status,
-        items: order.items,
-        total: order.total,
-        previousMpOrderId: order.previousMpOrderId,
-        mpOrderId: "",
-        checkoutUrl: "",
-        mpStatus: "canceled",
-        methodChangedAt: order.methodChangedAt
-      });
-    }
-    await sendPaymentMethodChangedEmail(env, { ...order, internalId: orderId });
-    return json(publicOrderData(order));
-  }
-
-  // Cambio de transferencia a Mercado Pago: conservamos la misma reserva y el
-  // mismo número de pedido, pero creamos un checkout nuevo en Mercado Pago.
-  const remainingMinutes = Math.max(1, Math.min(30, Math.ceil((Date.parse(order.expiresAt) - Date.now()) / 60000)));
-  const verifiedItems = (order.items || []).map(item => ({
-    id: item.id,
-    title: item.title || "Joya CALADIUM",
-    unit_price: amountString(Number(item.list_price || item.unit_price || 0)),
-    list_price: amountString(Number(item.list_price || item.unit_price || 0)),
-    quantity: 1
-  }));
-  const mpResponse = await fetch("https://api.mercadopago.com/v1/orders", {
-    method: "POST",
-    headers: {
-      Authorization: `Bearer ${env.MP_ACCESS_TOKEN}`,
-      "Content-Type": "application/json",
-      "X-Idempotency-Key": `caladium-switch-${orderId}-${targetMethod}-${String(order.methodChangedAt || order.createdAt).replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 40)}`.slice(0, 128)
-    },
-    body: JSON.stringify({
-      type: "online",
-      processing_mode: "manual",
-      capture_mode: "automatic_async",
-      total_amount: amountString(verifiedItems.reduce((sum, item) => sum + Number(item.unit_price || 0) * Number(item.quantity || 1), 0)),
-      external_reference: orderId,
-      description: `Compra CALADIUM ${verifiedItems.map(item => item.title).join(", ")}`.slice(0, 250),
-      payer: { email: order.customer.email },
-      items: verifiedItems.map(({ id, ...item }) => item),
-      expiration_time: `PT${remainingMinutes}M`,
-      config: {
-        online: {
-          success_url: "https://caladiumjoyeria.com.ar/?pago=success",
-          failure_url: "https://caladiumjoyeria.com.ar/?pago=failure",
-          pending_url: "https://caladiumjoyeria.com.ar/?pago=pending",
-          auto_return: "approved"
-        }
-      }
-    })
-  });
-  const mpData = await mpResponse.json().catch(() => ({}));
-  if (!mpResponse.ok || !mpData.checkout_url || !mpData.id) {
-    console.error("Mercado Pago no pudo crear el nuevo checkout:", mpResponse.status, mpData);
-    return json({ error: mpData.message || "No se pudo crear el nuevo enlace de Mercado Pago. Tu reserva por transferencia sigue activa." }, 502);
-  }
-
-  const mpTotal = verifiedItems.reduce((sum, item) => sum + Number(item.unit_price || 0) * Number(item.quantity || 1), 0);
-  order = {
-    ...order,
-    items: verifiedItems.map(({ id, ...item }) => ({ id, ...item })),
-    total: amountString(mpTotal),
-    paymentMethod: "mercadopago",
-    status: "pending",
-    mpOrderId: String(mpData.id),
-    checkoutUrl: mpData.checkout_url,
-    mpStatus: String(mpData.status || "created"),
-    methodChangedAt: new Date().toISOString()
-  };
-  try {
-    await patchOrder(env, orderId, {
-      paymentMethod: order.paymentMethod,
-      status: order.status,
-      items: order.items,
-      total: order.total,
-      mpOrderId: order.mpOrderId,
-      checkoutUrl: order.checkoutUrl,
-      mpStatus: order.mpStatus,
-      methodChangedAt: order.methodChangedAt
-    });
-  } catch (error) {
-    try { await cancelMercadoPagoOrder(env, order.mpOrderId); }
-    catch (cancelError) { console.error("No se pudo cancelar el checkout huérfano:", cancelError); }
-    throw error;
-  }
-  await sendPaymentMethodChangedEmail(env, { ...order, internalId: orderId });
-  return json(publicOrderData(order));
-}
-
-async function notifyTransfer(request, env) {
-  const { orderId } = await request.json();
-  if (!orderId) return json({ error: "Falta el número de reserva." }, 400);
-  let order;
-  try { order = await getOrder(env, String(orderId)); }
-  catch { return json({ error: "No encontramos esa reserva." }, 404); }
-  if (order.paymentMethod !== "transferencia" || !["awaiting_transfer", "transfer_reported"].includes(order.status)) {
-    return json({ error: "Esta reserva ya no admite avisos de transferencia." }, 409);
-  }
-  if (Date.parse(order.expiresAt) <= Date.now()) {
-    await releaseReservations(env, String(orderId), order.items || []);
-    await patchOrder(env, String(orderId), { status: "expired", expiredAt: new Date().toISOString() });
-    return json({ error: "El plazo de reserva venció. Consultanos por WhatsApp antes de transferir." }, 410);
-  }
-  if (order.status !== "transfer_reported") {
-    await patchOrder(env, String(orderId), { status: "transfer_reported", transferReportedAt: new Date().toISOString() });
-  }
-  return json({ ok: true });
-}
-
-async function listPendingTransfers(request, env) {
-  if (!(await requireAdmin(request, env))) return json({ error: "No autorizado." }, 401);
-  const result = await fsRequest(env, "/orders?pageSize=1000");
-  const now = Date.now();
-  const orders = [];
-  for (const document of result.documents || []) {
-    const id = document.name.split("/").pop();
-    const order = decodeFields(document.fields || {});
-    if (order.paymentMethod !== "transferencia" || !["awaiting_transfer", "transfer_reported"].includes(order.status)) continue;
-    if (Date.parse(order.expiresAt) <= now) {
-      await releaseReservations(env, id, order.items || []);
-      await patchOrder(env, id, { status: "expired", expiredAt: new Date().toISOString() });
-      continue;
-    }
-    orders.push({ orderId: id, ...order });
-  }
-  orders.sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
-  return json({ orders });
-}
-
-async function confirmTransfer(request, env) {
-  if (!(await requireAdmin(request, env))) return json({ error: "No autorizado." }, 401);
-  const { orderId } = await request.json();
-  if (!orderId) return json({ error: "Falta el número de reserva." }, 400);
-  let order;
-  try { order = await getOrder(env, String(orderId)); }
-  catch { return json({ error: "No encontramos esa reserva." }, 404); }
-  if (order.paymentMethod === "transferencia" && order.status === "paid") {
-    const emailResult = await sendCustomerEmail(env, { ...order, internalId: String(orderId) }, "paid");
-    return json({ ok: true, status: "paid", confirmationEmailSent: emailResult.sent });
-  }
-  if (order.paymentMethod !== "transferencia" || !["awaiting_transfer", "transfer_reported"].includes(order.status)) {
-    return json({ error: "Esta transferencia ya fue procesada o la reserva no está pendiente." }, 409);
-  }
-  if (Date.parse(order.expiresAt) <= Date.now()) {
-    await releaseReservations(env, String(orderId), order.items || []);
-    await patchOrder(env, String(orderId), { status: "expired", expiredAt: new Date().toISOString() });
-    return json({ error: "La reserva venció. No se puede confirmar automáticamente; verificá la disponibilidad antes de continuar." }, 410);
-  }
-  const products = [];
-  for (const item of order.items || []) products.push(await getProduct(env, item.id));
-  if (!products.length || products.some(product => product.reservedBy !== String(orderId) || Date.parse(product.reservedUntil) <= Date.now())) {
-    await patchOrder(env, String(orderId), { status: "paid_needs_review", paymentReviewAt: new Date().toISOString() });
-    return json({ error: "La reserva ya no está activa. Revisá el caso antes de entregar la pieza." }, 409);
-  }
-  try {
-    for (const product of products) {
-      await patchProduct(env, product.id, product.updateTime, { available: false, sold: true, soldAt: new Date().toISOString(), soldChannel: "web", soldPrice: Number(product.price || 0), reservedBy: "", reservedUntil: "" });
-    }
-    await patchOrder(env, String(orderId), { status: "paid", paidAt: new Date().toISOString(), confirmedBy: ADMIN_UID });
-    const emailResult = await sendCustomerEmail(env, { ...order, internalId: String(orderId), status: "paid" }, "paid");
-    return json({ ok: true, status: "paid", confirmationEmailSent: emailResult.sent });
-  } catch (error) {
-    console.error("Error confirmando transferencia", error);
-    await patchOrder(env, String(orderId), { status: "paid_needs_review", paymentReviewAt: new Date().toISOString() });
-    return json({ error: "No se pudo completar la actualización de todas las piezas. Revisá el pedido antes de repetir la operación." }, 500);
-  }
-}
-
-async function verifyWebhook(request, env, dataId) {
-  const signature = request.headers.get("x-signature") || "";
-  const requestId = request.headers.get("x-request-id") || "";
-  const parts = Object.fromEntries(signature.split(",").map(part => {
-    const [key, ...value] = part.trim().split("=");
-    return [key, value.join("=")];
-  }));
-  if (!parts.ts || !parts.v1 || !requestId || !dataId || !env.MP_WEBHOOK_SECRET) return false;
-  // Mercado Pago firma el ID en minúsculas y el request-id recibido en el header.
-  const manifest = `id:${String(dataId).toLowerCase()};request-id:${requestId};ts:${parts.ts};`;
-  const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(env.MP_WEBHOOK_SECRET), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
-  const digest = await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(manifest));
-  const expected = [...new Uint8Array(digest)].map(b => b.toString(16).padStart(2, "0")).join("");
-  if (expected.length !== parts.v1.length) return false;
-  let mismatch = 0;
-  for (let i = 0; i < expected.length; i++) mismatch |= expected.charCodeAt(i) ^ parts.v1.charCodeAt(i);
-  return mismatch === 0;
-}
-async function handleWebhook(request, env, url) {
-  const dataId = url.searchParams.get("data.id") || url.searchParams.get("data_id") || url.searchParams.get("id");
-  if (!dataId || !(await verifyWebhook(request, env, dataId))) {
-    return json({ error: "Firma inválida" }, 401);
-  }
-
-  // Nunca confiamos en el contenido del webhook para declarar un pago aprobado:
-  // consultamos la order directamente a Mercado Pago.
-  const mpResponse = await fetch(`https://api.mercadopago.com/v1/orders/${encodeURIComponent(dataId)}`, {
-    headers: { Authorization: `Bearer ${env.MP_ACCESS_TOKEN}` }
-  });
-  if (!mpResponse.ok) return json({ error: "No se pudo verificar la orden en Mercado Pago" }, 502);
-  const mpOrder = await mpResponse.json();
-  const internalId = String(mpOrder.external_reference || "");
-  if (!internalId) return json({ received: true });
-
-  let order;
-  try { order = await getOrder(env, internalId); }
-  catch (error) {
-    // Puede llegar un reintento antes de que el documento de la compra esté disponible.
-    console.error("No se encontró la orden interna para el webhook", internalId, error);
-    return json({ error: "Orden interna todavía no disponible" }, 503);
-  }
-
-  // Ignoramos notificaciones de un checkout anterior si el cliente ya cambió
-  // de medio de pago. Ese webhook viejo no debe tocar la reserva actual.
-  if (order.paymentMethod !== "mercadopago" || String(order.mpOrderId || "") !== String(mpOrder.id)) {
-    return json({ received: true, status: "stale_payment_attempt_ignored" });
-  }
-
-  // Idempotencia: reintentos no vuelven a procesar la venta; pueden completar un correo pendiente.
-  if (order.status === "paid") {
-    const emailResult = await sendCustomerEmail(env, { ...order, internalId }, "paid");
-    return json({ received: true, status: "already_paid", confirmationEmailSent: emailResult.sent });
-  }
-
-  const expectedTotal = Number(order.total);
-  const paidTotal = Number(mpOrder.total_paid_amount || 0);
-  const orderMatches = String(order.mpOrderId) === String(mpOrder.id)
-    && Number.isFinite(expectedTotal)
-    && Math.abs(paidTotal - expectedTotal) < 0.01;
-
-  if (mpOrder.status === "processed" && orderMatches) {
-    // Verificamos que TODAS las piezas sigan reservadas para esta compra antes de marcarlas vendidas.
-    const products = [];
-    for (const item of order.items || []) {
-      const product = await getProduct(env, item.id);
-      products.push(product);
-    }
-    const allReservedForThisOrder = products.length === (order.items || []).length
-      && products.every(product => product.reservedBy === internalId);
-
-    if (!allReservedForThisOrder) {
-      await fsRequest(env, `/orders/${encodeURIComponent(internalId)}?updateMask.fieldPaths=status&updateMask.fieldPaths=paymentReviewAt`, {
-        method: "PATCH",
-        body: JSON.stringify({ fields: encodeFields({ status: "paid_needs_review", paymentReviewAt: new Date().toISOString() }) })
-      });
-      console.error("Pago aprobado pero una o más piezas perdieron su reserva. Requiere revisión manual.", internalId);
-      return json({ received: true, status: "paid_needs_review" });
-    }
-
-    for (const product of products) {
-      await patchProduct(env, product.id, product.updateTime, {
-        available: false,
-        sold: true,
-        soldAt: new Date().toISOString(),
-        soldChannel: "web",
-        soldPrice: Number(product.price || 0),
-        reservedBy: "",
-        reservedUntil: ""
-      });
-    }
-    await fsRequest(env, `/orders/${encodeURIComponent(internalId)}?updateMask.fieldPaths=status&updateMask.fieldPaths=paidAt&updateMask.fieldPaths=mpStatus`, {
-      method: "PATCH",
-      body: JSON.stringify({ fields: encodeFields({ status: "paid", paidAt: new Date().toISOString(), mpStatus: mpOrder.status }) })
-    });
-    await sendCustomerEmail(env, { ...order, internalId, status: "paid", paidAt: new Date().toISOString() }, "paid");
-  } else if (["canceled", "cancelled", "failed"].includes(String(mpOrder.status || "").toLowerCase()) || mpOrder.status_detail === "expired") {
-    await releaseReservations(env, internalId, order.items || []);
-    await fsRequest(env, `/orders/${encodeURIComponent(internalId)}?updateMask.fieldPaths=status&updateMask.fieldPaths=mpStatus`, {
-      method: "PATCH",
-      body: JSON.stringify({ fields: encodeFields({ status: "cancelled", mpStatus: mpOrder.status }) })
-    });
-  }
-  return json({ received: true });
-}
-
-export default {
-  async fetch(request, env) {
-    const url = new URL(request.url);
-    const origin = request.headers.get("Origin") || "";
-    if (origin && !ALLOWED_ORIGINS.has(origin)) {
-      return json({ error: "Origen no permitido" }, 403);
-    }
-    const corsOrigin = origin || "https://ailenalves15-cyber.github.io";
-    if (request.method === "OPTIONS") {
-      return new Response(null, { status: 204, headers: {
-        "Access-Control-Allow-Origin": corsOrigin,
-        "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
-        "Access-Control-Allow-Headers": "Content-Type, Authorization",
-        "Access-Control-Max-Age": "86400",
-        "Vary": "Origin"
-      }});
-    }
-    try {
-      if (url.pathname === "/health" && request.method === "GET") {
-        const configured = Boolean(env.MP_ACCESS_TOKEN && env.MP_WEBHOOK_SECRET && env.FIREBASE_SERVICE_ACCOUNT_JSON);
-        const emailConfigured = Boolean(env.RESEND_API_KEY && env.EMAIL_FROM);
-        return withCors(json({ ok: configured, service: "caladium-checkout", configured, emailConfigured }), corsOrigin);
-      }
-      if (url.pathname === "/order-status" && request.method === "GET") {
-        if (!env.FIREBASE_SERVICE_ACCOUNT_JSON) return withCors(json({ error: "El servidor no está configurado." }, 503), corsOrigin);
-        return withCors(await orderStatus(request, env, url), corsOrigin);
-      }
-      if (url.pathname === "/cancel-order" && request.method === "POST") {
-        if (!env.FIREBASE_SERVICE_ACCOUNT_JSON) return withCors(json({ error: "El servidor no está configurado." }, 503), corsOrigin);
-        return withCors(await cancelPendingOrder(request, env), corsOrigin);
-      }
-      if (url.pathname === "/switch-payment-method" && request.method === "POST") {
-        if (!env.MP_ACCESS_TOKEN || !env.FIREBASE_SERVICE_ACCOUNT_JSON) return withCors(json({ error: "El servidor de pagos no está configurado." }, 503), corsOrigin);
-        return withCors(await switchPaymentMethod(request, env), corsOrigin);
-      }
-      if (url.pathname === "/create-transfer-order" && request.method === "POST") {
-        if (!env.FIREBASE_SERVICE_ACCOUNT_JSON) return withCors(json({ error: "El servidor no está configurado." }, 503), corsOrigin);
-        return withCors(await createTransferOrder(request, env), corsOrigin);
-      }
-      if (url.pathname === "/notify-transfer" && request.method === "POST") {
-        if (!env.FIREBASE_SERVICE_ACCOUNT_JSON) return withCors(json({ error: "El servidor no está configurado." }, 503), corsOrigin);
-        return withCors(await notifyTransfer(request, env), corsOrigin);
-      }
-      if (url.pathname === "/admin/pending-transfers" && request.method === "GET") {
-        if (!env.FIREBASE_SERVICE_ACCOUNT_JSON) return withCors(json({ error: "El servidor no está configurado." }, 503), corsOrigin);
-        return withCors(await listPendingTransfers(request, env), corsOrigin);
-      }
-      if (url.pathname === "/admin/confirm-transfer" && request.method === "POST") {
-        if (!env.FIREBASE_SERVICE_ACCOUNT_JSON) return withCors(json({ error: "El servidor no está configurado." }, 503), corsOrigin);
-        return withCors(await confirmTransfer(request, env), corsOrigin);
-      }
-      if (url.pathname === "/create-order" && request.method === "POST") {
-        if (!env.MP_ACCESS_TOKEN || !env.FIREBASE_SERVICE_ACCOUNT_JSON) return withCors(json({ error: "El servidor de pagos no está configurado." }, 503), corsOrigin);
-        return withCors(await createOrder(request, env), corsOrigin);
-      }
-      if (url.pathname === "/webhook" && request.method === "POST") {
-        if (!env.MP_ACCESS_TOKEN || !env.MP_WEBHOOK_SECRET || !env.FIREBASE_SERVICE_ACCOUNT_JSON) return withCors(json({ error: "El webhook no está configurado." }, 503), corsOrigin);
-        return withCors(await handleWebhook(request, env, url), corsOrigin);
-      }
-      return withCors(json({ error: "Ruta no encontrada" }, 404), corsOrigin);
-    } catch (error) {
-      console.error(error);
-      return withCors(json({ error: "Error interno. Revisá la configuración del servidor." }, 500), corsOrigin);
-    }
-  }
-};
+</body>
+</html>
