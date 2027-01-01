@@ -1691,9 +1691,9 @@ $("pendingPayments")?.addEventListener("click", async event => {
 
 // Archivos nuevos seleccionados para el producto actual.
 // Se acumulan aunque se abra el selector varias veces.
-let selectedProductFiles = [];
-let retainedProductImages = [];
+let productImageItems = [];
 let productPreviewObjectUrls = [];
+let draggedProductImageIndex = null;
 
 function releaseProductPreviewUrls() {
   productPreviewObjectUrls.forEach(url => URL.revokeObjectURL(url));
@@ -1704,70 +1704,86 @@ function renderProductImagePreviews() {
   const container = $("productImagePreviews");
   if (!container) return;
   releaseProductPreviewUrls();
-  const existingMarkup = retainedProductImages.map((url, index) => `
-    <div class="product-upload-preview">
-      <img src="${safe(url)}" alt="Fotografía actual ${index + 1}">
-      <button type="button" class="product-upload-remove" data-remove-existing-image="${index}" aria-label="Eliminar fotografía ${index + 1}">×</button>
-      <small>Actual</small>
-    </div>`).join("");
-  const newMarkup = selectedProductFiles.map((file, index) => {
-    const url = URL.createObjectURL(file);
-    productPreviewObjectUrls.push(url);
+  container.innerHTML = productImageItems.map((item, index) => {
+    const url = item.type === "new" ? URL.createObjectURL(item.file) : item.url;
+    if (item.type === "new") productPreviewObjectUrls.push(url);
     return `
-      <div class="product-upload-preview">
-        <img src="${url}" alt="Nueva fotografía ${index + 1}">
-        <button type="button" class="product-upload-remove" data-remove-new-image="${index}" aria-label="Quitar fotografía nueva ${index + 1}">×</button>
-        <small>Nueva</small>
+      <div class="product-upload-preview" draggable="true" data-image-index="${index}">
+        <img src="${safe(url)}" alt="Fotografía ${index + 1}">
+        ${index === 0 ? '<span class="product-image-main-label">Principal</span>' : `<span class="product-image-order-label">${index + 1}</span>`}
+        <div class="product-image-order-actions">
+          <button type="button" data-move-image="up" data-index="${index}" ${index === 0 ? 'disabled' : ''} aria-label="Mover fotografía hacia la izquierda">←</button>
+          <button type="button" data-move-image="down" data-index="${index}" ${index === productImageItems.length - 1 ? 'disabled' : ''} aria-label="Mover fotografía hacia la derecha">→</button>
+        </div>
+        <button type="button" class="product-upload-remove" data-remove-image="${index}" aria-label="Eliminar fotografía ${index + 1}">×</button>
+        <small>${item.type === "new" ? "Nueva" : "Actual"}</small>
       </div>`;
   }).join("");
-  container.innerHTML = existingMarkup + newMarkup;
-  container.hidden = !existingMarkup && !newMarkup;
+  container.hidden = productImageItems.length === 0;
+}
+
+function moveProductImage(from, to) {
+  if (to < 0 || to >= productImageItems.length || from === to) return;
+  const [item] = productImageItems.splice(from, 1);
+  productImageItems.splice(to, 0, item);
+  renderProductImagePreviews();
 }
 
 $("productImagePreviews")?.addEventListener("click", event => {
-  const removeExisting = event.target.closest("[data-remove-existing-image]");
-  const removeNew = event.target.closest("[data-remove-new-image]");
-  if (removeExisting) {
-    const index = Number(removeExisting.dataset.removeExistingImage);
+  const remove = event.target.closest("[data-remove-image]");
+  const move = event.target.closest("[data-move-image]");
+  if (remove) {
+    const index = Number(remove.dataset.removeImage);
     if (!confirm("¿Eliminar esta fotografía del producto?")) return;
-    retainedProductImages.splice(index, 1);
+    productImageItems.splice(index, 1);
     renderProductImagePreviews();
     updateProductImageMessage();
-  } else if (removeNew) {
-    const index = Number(removeNew.dataset.removeNewImage);
-    selectedProductFiles.splice(index, 1);
-    renderProductImagePreviews();
-    updateProductImageMessage();
+  } else if (move) {
+    const index = Number(move.dataset.index);
+    moveProductImage(index, index + (move.dataset.moveImage === "up" ? -1 : 1));
   }
 });
 
-function updateProductImageMessage() {
-  const existing = products.find(
-    product => product.id === $("productId").value
-  );
-  const existingCount = retainedProductImages.length;
-  const newCount = selectedProductFiles.length;
+$("productImagePreviews")?.addEventListener("dragstart", event => {
+  const card = event.target.closest("[data-image-index]");
+  if (!card) return;
+  draggedProductImageIndex = Number(card.dataset.imageIndex);
+  event.dataTransfer.effectAllowed = "move";
+  event.dataTransfer.setData("text/plain", String(draggedProductImageIndex));
+  card.classList.add("is-dragging");
+});
+$("productImagePreviews")?.addEventListener("dragover", event => {
+  const card = event.target.closest("[data-image-index]");
+  if (!card || draggedProductImageIndex === null) return;
+  event.preventDefault();
+  event.dataTransfer.dropEffect = "move";
+});
+$("productImagePreviews")?.addEventListener("drop", event => {
+  const card = event.target.closest("[data-image-index]");
+  if (!card || draggedProductImageIndex === null) return;
+  event.preventDefault();
+  moveProductImage(draggedProductImageIndex, Number(card.dataset.imageIndex));
+  draggedProductImageIndex = null;
+});
+$("productImagePreviews")?.addEventListener("dragend", () => {
+  draggedProductImageIndex = null;
+  $("productImagePreviews")?.querySelectorAll(".is-dragging").forEach(el => el.classList.remove("is-dragging"));
+});
 
-  if (newCount && existingCount) {
-    $("productImageName").textContent =
-      `${newCount} foto(s) nueva(s) seleccionada(s). Se conservarán las ${existingCount} actuales.`;
-  } else if (newCount) {
-    $("productImageName").textContent =
-      `${newCount} foto(s) nueva(s) seleccionada(s).`;
-  } else if (existingCount) {
-    $("productImageName").textContent =
-      `El producto conserva ${existingCount} fotografía(s). Podés agregar más.`;
-  } else {
-    $("productImageName").textContent =
-      "Podés agregar fotografías de a una o varias veces.";
-  }
+function updateProductImageMessage() {
+  const existingCount = productImageItems.filter(item => item.type === "existing").length;
+  const newCount = productImageItems.filter(item => item.type === "new").length;
+  const message = $("productImageName");
+  if (!message) return;
+  message.textContent = productImageItems.length
+    ? `${productImageItems.length} fotografía(s) en el orden de la galería. La primera será la principal. ${newCount} nueva(s), ${existingCount} actual(es). Arrastrá para ordenar o usá las flechas.`
+    : "Podés seleccionar varias fotos. La primera será la imagen principal.";
 }
 
 function clearProductForm() {
   $("productForm").reset();
   $("productId").value = "";
-  selectedProductFiles = [];
-  retainedProductImages = [];
+  productImageItems = [];
   releaseProductPreviewUrls();
   $("productImages").value = "";
   renderProductImagePreviews();
@@ -1777,20 +1793,11 @@ function clearProductForm() {
 $("clearForm").addEventListener("click", clearProductForm);
 
 $("productImages").addEventListener("change", event => {
-  const newFiles = [...event.target.files];
-
-  // Evitamos duplicar un mismo archivo si se lo vuelve a seleccionar.
-  for (const file of newFiles) {
-    const alreadyAdded = selectedProductFiles.some(existing =>
-      existing.name === file.name &&
-      existing.size === file.size &&
-      existing.lastModified === file.lastModified
-    );
-
-    if (!alreadyAdded) selectedProductFiles.push(file);
-  }
-
-  // Vaciar el input permite volver a elegir archivos sin borrar los anteriores.
+  [...event.target.files].forEach(file => {
+    const alreadyAdded = productImageItems.some(item => item.type === "new" &&
+      item.file.name === file.name && item.file.size === file.size && item.file.lastModified === file.lastModified);
+    if (!alreadyAdded) productImageItems.push({ type: "new", file });
+  });
   event.target.value = "";
   renderProductImagePreviews();
   updateProductImageMessage();
@@ -1811,16 +1818,11 @@ $("productForm").addEventListener("submit", async event => {
     const id = $("productId").value || String(Date.now());
     const existing = products.find(product => product.id === id);
 
-    // Conservamos las fotografías que ya tenía el producto.
-    const existingImages = [...retainedProductImages];
-
-    // Subimos todas las fotografías nuevas acumuladas, incluso si se
-    // seleccionaron en distintas aperturas del selector.
-    const uploadedImages = await Promise.all(
-      selectedProductFiles.map(file => uploadImage(file))
-    );
-
-    const allImages = [...new Set([...existingImages, ...uploadedImages])];
+    // Subimos las fotos nuevas y respetamos exactamente el orden elegido.
+    const uploadedInOrder = await Promise.all(productImageItems.map(item =>
+      item.type === "existing" ? item.url : uploadImage(item.file)
+    ));
+    const allImages = [...new Set(uploadedInOrder)];
 
     const category = $("productCategory").value;
 
@@ -1851,13 +1853,27 @@ $("productForm").addEventListener("submit", async event => {
 });
 
 function renderAdminProducts() {
-  const available = products.filter(product => product.sold !== true);
-  const sold = products.filter(product => product.sold === true).sort((a,b) => String(b.soldAt || "").localeCompare(String(a.soldAt || "")));
-  const itemHTML = product => `
+  const search = ($("adminProductSearch")?.value || "").trim().toLocaleLowerCase("es");
+  const category = $("adminProductCategory")?.value || "";
+  const status = $("adminProductStatus")?.value || "";
+  const filtered = products.filter(product => {
+    const matchesName = !search || String(product.name || "").toLocaleLowerCase("es").includes(search);
+    const matchesCategory = !category || product.category === category;
+    const productStatus = product.sold === true ? "sold" : (product.available === false ? "unavailable" : "available");
+    const matchesStatus = !status || productStatus === status;
+    return matchesName && matchesCategory && matchesStatus;
+  });
+  const available = filtered.filter(product => product.sold !== true);
+  const sold = filtered.filter(product => product.sold === true).sort((a,b) => String(b.soldAt || "").localeCompare(String(a.soldAt || "")));
+  const itemHTML = product => {
+    const photos = getProductImages(product);
+    const thumbnail = photos[0] || images[product.category] || "";
+    return `
     <div class="admin-item">
+      <img class="admin-product-thumb" src="${safe(thumbnail)}" alt="Foto de ${escapeHTML(product.name)}" loading="lazy">
       <div class="admin-product-info">
         <strong>${escapeHTML(product.name)}</strong>
-        <small>${formatPrice(product.price)} · ${product.sold ? "Vendido" : (product.available ? "Disponible" : "No disponible")}</small>
+        <small>${escapeHTML(product.category || "Sin categoría")} · ${formatPrice(product.price)} · ${product.sold ? "Vendido" : (product.available ? "Disponible" : "No disponible")}</small>
         ${product.sold ? `<small>Fecha: ${product.soldAt ? new Date(product.soldAt).toLocaleString("es-AR") : "No registrada"} · ${product.soldChannel === "web" ? "Venta web" : "Venta externa"}</small>` : ""}
       </div>
       <div class="admin-item-actions">
@@ -1868,10 +1884,22 @@ function renderAdminProducts() {
         <button type="button" data-delete-product="${escapeHTML(product.id)}">Eliminar</button>
       </div>
     </div>`;
+  };
+  const empty = '<p class="empty-state">No hay productos que coincidan con los filtros.</p>';
   $("adminProducts").innerHTML = `
-    <section class="admin-product-group"><h3>Productos disponibles / publicados (${available.length})</h3>${available.length ? available.map(itemHTML).join("") : '<p class="empty-state">No hay productos en esta sección.</p>'}</section>
-    <section class="admin-product-group"><h3>Productos vendidos (${sold.length})</h3>${sold.length ? sold.map(itemHTML).join("") : '<p class="empty-state">Todavía no hay productos vendidos.</p>'}</section>`;
+    <section class="admin-product-group"><h3>Productos disponibles / publicados (${available.length})</h3>${available.length ? available.map(itemHTML).join("") : empty}</section>
+    <section class="admin-product-group"><h3>Productos vendidos (${sold.length})</h3>${sold.length ? sold.map(itemHTML).join("") : empty}</section>`;
 }
+
+["adminProductSearch", "adminProductCategory", "adminProductStatus"].forEach(id => {
+  $(id)?.addEventListener(id === "adminProductSearch" ? "input" : "change", renderAdminProducts);
+});
+$("adminProductClearFilters")?.addEventListener("click", () => {
+  if ($("adminProductSearch")) $("adminProductSearch").value = "";
+  if ($("adminProductCategory")) $("adminProductCategory").value = "";
+  if ($("adminProductStatus")) $("adminProductStatus").value = "";
+  renderAdminProducts();
+});
 
 $("adminProducts").addEventListener("click", async event => {
   const editButton = event.target.closest("[data-edit-product]");
@@ -1914,8 +1942,7 @@ $("adminProducts").addEventListener("click", async event => {
     $("productDescription").value = product.description || "";
     $("productAvailable").checked = product.available !== false;
 
-    selectedProductFiles = [];
-    retainedProductImages = getProductImages(product);
+    productImageItems = getProductImages(product).map(url => ({ type: "existing", url }));
     releaseProductPreviewUrls();
     $("productImages").value = "";
     renderProductImagePreviews();
