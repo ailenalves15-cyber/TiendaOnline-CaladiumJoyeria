@@ -2255,3 +2255,186 @@ window.addEventListener("focus", () => restorePendingOrder());
 if (window.location.search.includes("pago=success")) {
   showToast("Estamos verificando tu pago. Te confirmaremos cuando se acredite.");
 }
+
+/* =====================================
+   CALADIUM - ZOOM INTERACTIVO DE FOTOGRAFÍAS
+   Se inicializa con delegación porque la imagen principal
+   de la galería se vuelve a crear al cambiar de fotografía.
+===================================== */
+(() => {
+  if (document.getElementById("caladiumZoom")) return;
+
+  const zoom = document.createElement("div");
+  zoom.className = "caladium-zoom";
+  zoom.id = "caladiumZoom";
+  zoom.setAttribute("aria-hidden", "true");
+  zoom.innerHTML = `
+    <button class="caladium-zoom-close" type="button" aria-label="Cerrar zoom">×</button>
+    <div class="caladium-zoom-toolbar" aria-label="Controles de zoom">
+      <button type="button" data-zoom-action="out" aria-label="Alejar">−</button>
+      <button type="button" data-zoom-action="reset" aria-label="Restablecer zoom">100%</button>
+      <button type="button" data-zoom-action="in" aria-label="Acercar">+</button>
+    </div>
+    <div class="caladium-zoom-stage">
+      <img class="caladium-zoom-image" alt="Fotografía ampliada del producto" draggable="false">
+    </div>
+    <p class="caladium-zoom-hint">Usá la rueda del mouse, los botones o pellizcá la imagen para acercar. Arrastrá para moverte.</p>
+  `;
+  document.body.appendChild(zoom);
+
+  const stage = zoom.querySelector(".caladium-zoom-stage");
+  const image = zoom.querySelector(".caladium-zoom-image");
+  const resetButton = zoom.querySelector('[data-zoom-action="reset"]');
+  let scale = 1;
+  let offsetX = 0;
+  let offsetY = 0;
+  let pointers = new Map();
+  let dragStart = null;
+  let pinchStart = null;
+
+  const clamp = value => Math.min(5, Math.max(1, value));
+
+  function paintZoom() {
+    image.style.transform = `translate(${offsetX}px, ${offsetY}px) scale(${scale})`;
+    resetButton.textContent = `${Math.round(scale * 100)}%`;
+    stage.style.cursor = scale > 1 ? (dragStart ? "grabbing" : "grab") : "zoom-in";
+  }
+
+  function resetZoom() {
+    scale = 1;
+    offsetX = 0;
+    offsetY = 0;
+    paintZoom();
+  }
+
+  function closeZoom() {
+    zoom.classList.remove("is-open");
+    zoom.setAttribute("aria-hidden", "true");
+    document.body.classList.remove("caladium-zoom-open");
+    pointers.clear();
+    dragStart = null;
+    pinchStart = null;
+  }
+
+  function openZoom(source, altText) {
+    image.src = source;
+    image.alt = altText || "Fotografía ampliada del producto";
+    resetZoom();
+    zoom.classList.add("is-open");
+    zoom.setAttribute("aria-hidden", "false");
+    document.body.classList.add("caladium-zoom-open");
+  }
+
+  function changeZoom(amount) {
+    const previous = scale;
+    scale = clamp(scale + amount);
+    if (scale === 1) {
+      offsetX = 0;
+      offsetY = 0;
+    } else if (previous === 1) {
+      offsetX = 0;
+      offsetY = 0;
+    }
+    paintZoom();
+  }
+
+  document.addEventListener("click", event => {
+    const galleryImage = event.target.closest("#detailProductImage img");
+    if (galleryImage && !zoom.contains(event.target)) {
+      openZoom(galleryImage.currentSrc || galleryImage.src, galleryImage.alt);
+      return;
+    }
+
+    if (event.target.closest(".caladium-zoom-close")) {
+      closeZoom();
+      return;
+    }
+
+    const actionButton = event.target.closest("[data-zoom-action]");
+    if (actionButton && zoom.classList.contains("is-open")) {
+      const action = actionButton.dataset.zoomAction;
+      if (action === "in") changeZoom(0.5);
+      if (action === "out") changeZoom(-0.5);
+      if (action === "reset") resetZoom();
+      return;
+    }
+
+    if (event.target === zoom) closeZoom();
+  });
+
+  stage.addEventListener("wheel", event => {
+    if (!zoom.classList.contains("is-open")) return;
+    event.preventDefault();
+    changeZoom(event.deltaY < 0 ? 0.25 : -0.25);
+  }, { passive: false });
+
+  stage.addEventListener("dblclick", event => {
+    event.preventDefault();
+    if (scale > 1) resetZoom();
+    else changeZoom(1.5);
+  });
+
+  stage.addEventListener("pointerdown", event => {
+    if (!zoom.classList.contains("is-open")) return;
+    pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
+    stage.setPointerCapture?.(event.pointerId);
+
+    if (pointers.size === 1 && scale > 1) {
+      dragStart = {
+        x: event.clientX,
+        y: event.clientY,
+        offsetX,
+        offsetY
+      };
+    } else if (pointers.size === 2) {
+      const pts = [...pointers.values()];
+      pinchStart = {
+        distance: Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y),
+        scale
+      };
+      dragStart = null;
+    }
+  });
+
+  stage.addEventListener("pointermove", event => {
+    if (!pointers.has(event.pointerId)) return;
+    pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
+
+    if (pointers.size >= 2 && pinchStart) {
+      const pts = [...pointers.values()];
+      const distance = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
+      scale = clamp(pinchStart.scale * (distance / Math.max(1, pinchStart.distance)));
+      if (scale === 1) {
+        offsetX = 0;
+        offsetY = 0;
+      }
+      paintZoom();
+      return;
+    }
+
+    if (pointers.size === 1 && dragStart && scale > 1) {
+      offsetX = dragStart.offsetX + event.clientX - dragStart.x;
+      offsetY = dragStart.offsetY + event.clientY - dragStart.y;
+      paintZoom();
+    }
+  });
+
+  function endPointer(event) {
+    pointers.delete(event.pointerId);
+    if (pointers.size < 2) pinchStart = null;
+    if (pointers.size === 0) dragStart = null;
+    paintZoom();
+  }
+  stage.addEventListener("pointerup", endPointer);
+  stage.addEventListener("pointercancel", endPointer);
+
+  document.addEventListener("keydown", event => {
+    if (!zoom.classList.contains("is-open")) return;
+    if (event.key === "Escape") {
+      event.stopImmediatePropagation();
+      closeZoom();
+    }
+    if (event.key === "+" || event.key === "=") changeZoom(0.5);
+    if (event.key === "-") changeZoom(-0.5);
+  }, true);
+})();
