@@ -2716,3 +2716,22 @@ body.caladium-zoom-open {
   cursor: pointer;
 }
 .product-upload-remove:hover { background: #963838; }
+
+
+/* ORDEN DE FOTOGRAFIAS Y FILTROS DEL ADMIN */
+.product-upload-previews { display:flex; flex-wrap:wrap; gap:12px; margin:12px 0 18px; }
+.product-upload-preview { position:relative; cursor:grab; border:1px solid var(--line); border-radius:12px; padding:7px; background:var(--paper); }
+.product-upload-preview.is-dragging { opacity:.4; }
+.product-image-main-label { position:absolute; left:10px; top:10px; padding:4px 7px; border-radius:10px; background:#d58e7f; color:#fff; font:9px Montserrat,sans-serif; }
+.product-image-order-label { position:absolute; left:10px; top:10px; padding:4px 7px; border-radius:10px; background:#51483f; color:#fff; font:10px Montserrat,sans-serif; }
+.product-image-order-actions { display:flex; justify-content:center; gap:8px; margin-top:6px; }
+.product-image-order-actions button { width:30px; height:27px; border:1px solid var(--line); border-radius:8px; background:white; color:var(--ink); cursor:pointer; }
+.product-image-order-actions button:disabled { opacity:.3; cursor:not-allowed; }
+.admin-product-filters { display:grid; grid-template-columns:minmax(180px,2fr) repeat(2,minmax(145px,1fr)) auto; gap:9px; margin:14px 0 20px; }
+.admin-product-filters input,.admin-product-filters select { min-width:0; width:100%; padding:11px 12px; border:1px solid var(--line); border-radius:10px; background:#fffaf5; color:var(--ink); font:11px Montserrat,sans-serif; }
+.admin-product-filters .admin-filter-clear { padding:9px 13px; border:1px solid var(--line); border-radius:20px; background:white; color:#a16f63; font:10px Montserrat,sans-serif; cursor:pointer; }
+.admin-item { align-items:center; }
+.admin-product-thumb { flex:0 0 66px; width:66px; height:66px; object-fit:cover; border-radius:9px; border:1px solid var(--line); background:var(--paper); }
+.admin-item .admin-product-info { flex:1; min-width:0; }
+@media (max-width:700px) { .admin-product-filters { grid-template-columns:1fr 1fr; } .admin-product-filters input { grid-column:1/-1; } .admin-product-filters .admin-filter-clear { grid-column:1/-1; } }
+@media (max-width:480px) { .admin-item { display:grid; grid-template-columns:60px 1fr; gap:10px; } .admin-product-thumb { width:60px; height:60px; } .admin-item-actions { grid-column:1/-1; } }
