@@ -654,6 +654,23 @@ Además, abonando por transferencia tenés un 10% de descuento. 💚</p>
             <h3>Mis joyas</h3>
           </div>
 
+          <div class="admin-product-filters" aria-label="Filtrar productos">
+            <input id="adminProductSearch" type="search" placeholder="Buscar por nombre..." aria-label="Buscar producto por nombre">
+            <select id="adminProductCategory" aria-label="Filtrar por categoría">
+              <option value="">Todas las categorías</option>
+              <option value="Collares">Collares</option>
+              <option value="Aros">Aros</option>
+              <option value="Pulseras">Pulseras</option>
+              <option value="Anillos">Anillos</option>
+            </select>
+            <select id="adminProductStatus" aria-label="Filtrar por estado">
+              <option value="">Todos los estados</option>
+              <option value="available">Disponible</option>
+              <option value="unavailable">No disponible</option>
+              <option value="sold">Vendido</option>
+            </select>
+            <button type="button" id="adminProductClearFilters" class="admin-filter-clear">Limpiar filtros</button>
+          </div>
           <div id="adminProducts"></div>
 
         </section>
@@ -669,7 +686,7 @@ Además, abonando por transferencia tenés un 10% de descuento. 💚</p>
 
   <div id="toast" role="status" aria-live="polite"></div>
 
-  <script type="module" src="app.js?v=22"></script>
+  <script type="module" src="app.js?v=23"></script>
 
 </body>
 </html>
