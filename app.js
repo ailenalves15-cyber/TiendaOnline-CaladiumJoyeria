@@ -365,8 +365,10 @@ renderProducts();
         product => product.id === detailProductId
       );
 
-      if (updatedProduct) {
+      if (updatedProduct && updatedProduct.hidden !== true) {
         updateProductDetail(updatedProduct);
+      } else if (updatedProduct?.hidden === true) {
+        closeProductDetail();
       } else {
         closeProductDetail();
       }
@@ -608,7 +610,7 @@ function updateCollectionOptions() {
 }
 
 function getFilteredProducts() {
-  let result = products.filter(product => product.sold !== true);
+  let result = products.filter(product => product.sold !== true && product.hidden !== true);
 
   // Filtro por categoría
   if (activeFilter !== "Todos") {
@@ -1832,6 +1834,7 @@ $("productForm").addEventListener("submit", async event => {
       price: Number($("productPrice").value),
       description: $("productDescription").value.trim(),
       available: $("productAvailable").checked,
+      hidden: existing?.hidden === true,
       image: allImages[0] || images[category] || "",
       images: allImages
     };
@@ -1859,12 +1862,13 @@ function renderAdminProducts() {
   const filtered = products.filter(product => {
     const matchesName = !search || String(product.name || "").toLocaleLowerCase("es").includes(search);
     const matchesCategory = !category || product.category === category;
-    const productStatus = product.sold === true ? "sold" : (product.available === false ? "unavailable" : "available");
+    const productStatus = product.hidden === true ? "hidden" : (product.sold === true ? "sold" : (product.available === false ? "unavailable" : "available"));
     const matchesStatus = !status || productStatus === status;
     return matchesName && matchesCategory && matchesStatus;
   });
-  const available = filtered.filter(product => product.sold !== true);
-  const sold = filtered.filter(product => product.sold === true).sort((a,b) => String(b.soldAt || "").localeCompare(String(a.soldAt || "")));
+  const hidden = filtered.filter(product => product.hidden === true);
+  const available = filtered.filter(product => product.sold !== true && product.hidden !== true);
+  const sold = filtered.filter(product => product.sold === true && product.hidden !== true).sort((a,b) => String(b.soldAt || "").localeCompare(String(a.soldAt || "")));
   const itemHTML = product => {
     const photos = getProductImages(product);
     const thumbnail = photos[0] || images[product.category] || "";
@@ -1873,11 +1877,14 @@ function renderAdminProducts() {
       <img class="admin-product-thumb" src="${safe(thumbnail)}" alt="Foto de ${escapeHTML(product.name)}" loading="lazy">
       <div class="admin-product-info">
         <strong>${escapeHTML(product.name)}</strong>
-        <small>${escapeHTML(product.category || "Sin categoría")} · ${formatPrice(product.price)} · ${product.sold ? "Vendido" : (product.available ? "Disponible" : "No disponible")}</small>
+        <small>${escapeHTML(product.category || "Sin categoría")} · ${formatPrice(product.price)} · ${product.hidden ? "Oculto" : (product.sold ? "Vendido" : (product.available ? "Disponible" : "No disponible"))}</small>
         ${product.sold ? `<small>Fecha: ${product.soldAt ? new Date(product.soldAt).toLocaleString("es-AR") : "No registrada"} · ${product.soldChannel === "web" ? "Venta web" : "Venta externa"}</small>` : ""}
       </div>
       <div class="admin-item-actions">
         <button type="button" data-edit-product="${escapeHTML(product.id)}">Editar</button>
+        ${product.hidden
+          ? `<button type="button" data-show-product="${escapeHTML(product.id)}">Volver a publicar</button>`
+          : `<button type="button" data-hide-product="${escapeHTML(product.id)}">Ocultar publicación</button>`}
         ${product.sold
           ? `<button type="button" data-unsell-product="${escapeHTML(product.id)}">Volver a disponible</button>`
           : `<button type="button" data-sell-product="${escapeHTML(product.id)}">Marcar como vendido</button>`}
@@ -1887,8 +1894,9 @@ function renderAdminProducts() {
   };
   const empty = '<p class="empty-state">No hay productos que coincidan con los filtros.</p>';
   $("adminProducts").innerHTML = `
-    <section class="admin-product-group"><h3>Productos disponibles / publicados (${available.length})</h3>${available.length ? available.map(itemHTML).join("") : empty}</section>
-    <section class="admin-product-group"><h3>Productos vendidos (${sold.length})</h3>${sold.length ? sold.map(itemHTML).join("") : empty}</section>`;
+    <section class="admin-product-group"><h3>Productos publicados (${available.length})</h3>${available.length ? available.map(itemHTML).join("") : empty}</section>
+    <section class="admin-product-group"><h3>Productos vendidos (${sold.length})</h3>${sold.length ? sold.map(itemHTML).join("") : empty}</section>
+    <section class="admin-product-group"><h3>Publicaciones ocultas (${hidden.length})</h3>${hidden.length ? hidden.map(itemHTML).join("") : empty}</section>`;
 }
 
 ["adminProductSearch", "adminProductCategory", "adminProductStatus"].forEach(id => {
@@ -1906,6 +1914,25 @@ $("adminProducts").addEventListener("click", async event => {
   const deleteButton = event.target.closest("[data-delete-product]");
   const sellButton = event.target.closest("[data-sell-product]");
   const unsellButton = event.target.closest("[data-unsell-product]");
+  const hideButton = event.target.closest("[data-hide-product]");
+  const showButton = event.target.closest("[data-show-product]");
+
+  if (hideButton || showButton) {
+    if (auth.currentUser?.uid !== ADMIN_UID) return;
+    const id = (hideButton || showButton).dataset[hideButton ? "hideProduct" : "showProduct"];
+    const product = products.find(item => item.id === id);
+    if (!product) return;
+    const action = hideButton ? "ocultar" : "volver a publicar";
+    if (!confirm(`¿Querés ${action} “${product.name}”? ${hideButton ? "Dejará de aparecer en la tienda, pero seguirá guardado en administración." : "Volverá a aparecer en la tienda."}`)) return;
+    try {
+      await updateDoc(doc(db, "products", id), { hidden: !!hideButton });
+      showToast(hideButton ? "Publicación ocultada. Podés volver a publicarla cuando quieras." : "Publicación nuevamente visible en la tienda.");
+    } catch (error) {
+      console.error("Error cambiando visibilidad del producto:", error);
+      showToast("No se pudo cambiar la visibilidad de la publicación.");
+    }
+    return;
+  }
 
   if (sellButton || unsellButton) {
     if (auth.currentUser?.uid !== ADMIN_UID) return;
